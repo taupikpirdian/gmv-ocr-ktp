@@ -8,7 +8,7 @@ class KTPData:
     nik: str | None = None
     nama_lengkap: str | None = None
     tempat_lahir: str | None = None
-    tanggal_lahir: date | None = None
+    tanggal_lahir: date | str | None = None
     jenis_kelamin: str | None = None
     golongan_darah: str | None = None
     alamat: str | None = None

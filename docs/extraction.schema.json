@@ -358,6 +358,42 @@
         "type": "number",
         "minimum": 0
       }
+    },
+    "field_candidates": {
+      "type": "object",
+      "propertyNames": {
+        "enum": [
+          "nik",
+          "nama_lengkap",
+          "tempat_lahir",
+          "tanggal_lahir",
+          "jenis_kelamin",
+          "golongan_darah",
+          "alamat",
+          "rt",
+          "rw",
+          "kelurahan_desa",
+          "kecamatan",
+          "kabupaten_kota",
+          "provinsi",
+          "agama",
+          "status_perkawinan",
+          "pekerjaan",
+          "kewarganegaraan",
+          "berlaku_hingga"
+        ]
+      },
+      "additionalProperties": {
+        "type": "array",
+        "items": {
+          "type": [
+            "string",
+            "number",
+            "boolean",
+            "null"
+          ]
+        }
+      }
     }
   }
 }

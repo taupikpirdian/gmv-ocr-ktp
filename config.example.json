@@ -1,9 +1,80 @@
 {
-  "ocr": {"engine": "apple-vision", "profile": "accurate", "language": "id-ID", "language_correction": true, "offline": true},
-  "preprocessing": {"orientation": true, "resize": null, "grayscale": false, "contrast": 1.0, "denoise": false, "sharpen": false},
+  "ocr": {
+    "engine": "apple-vision",
+    "profile": "accurate",
+    "language": "id-ID",
+    "language_correction": true,
+    "offline": true
+  },
+  "preprocessing": {
+    "orientation": true,
+    "resize": null,
+    "grayscale": false,
+    "contrast": 1.0,
+    "denoise": false,
+    "sharpen": false
+  },
   "extraction": {
-    "enabled_fields": ["nik", "nama_lengkap", "tempat_lahir", "tanggal_lahir", "jenis_kelamin", "alamat", "rt", "rw", "kelurahan_desa", "kecamatan", "kabupaten_kota", "provinsi", "pekerjaan", "kewarganegaraan"],
-    "priority_fields": ["nik", "nama_lengkap"],
+    "enabled_fields": [
+      "nik",
+      "nama_lengkap",
+      "tempat_lahir",
+      "tanggal_lahir",
+      "jenis_kelamin",
+      "alamat",
+      "rt",
+      "rw",
+      "kelurahan_desa",
+      "kecamatan",
+      "kabupaten_kota",
+      "provinsi",
+      "pekerjaan",
+      "kewarganegaraan"
+    ],
+    "priority_fields": [
+      "nik",
+      "nama_lengkap"
+    ],
     "fuzzy_threshold": 85
+  },
+  "validation": {
+    "priority_fields": [
+      "nik",
+      "nama_lengkap"
+    ],
+    "optional_fields": [
+      "tempat_lahir",
+      "tanggal_lahir",
+      "jenis_kelamin",
+      "alamat",
+      "rt",
+      "rw",
+      "kelurahan_desa",
+      "kecamatan",
+      "kabupaten_kota",
+      "provinsi",
+      "pekerjaan",
+      "kewarganegaraan"
+    ],
+    "confidence": {
+      "high": 0.95,
+      "medium": 0.8,
+      "priority_minimum": 0.9
+    },
+    "review": {
+      "missing_priority_field": true,
+      "invalid_priority_field": true,
+      "ambiguous_priority_field": true,
+      "low_priority_field_confidence": true,
+      "unknown_document_type": true,
+      "invalid_optional_field": true,
+      "ambiguous_optional_field": true,
+      "missing_optional_field": false,
+      "low_optional_field_confidence": false,
+      "unknown_optional_field_confidence": false
+    },
+    "critical_warning_codes": [
+      "AMBIGUOUS_LABEL"
+    ]
   }
 }

@@ -1,6 +1,6 @@
-# ktp-batch-extractor — Tahap 1
+# ktp-batch-extractor — Tahap 2
 
-Ekstraksi KTP lokal dengan Apple Vision **Accurate**, bahasa **id-ID**, Python 3.11 dan macOS ARM64 native. Language correction default aktif. Parser menerima OCRResult dan tidak melakukan OCR ulang. Tidak ada database, dashboard, worker paralel, fallback OCR, API eksternal atau batch produksi.
+Ekstraksi KTP lokal dengan Apple Vision **Accurate**, bahasa **id-ID**, Python 3.11 dan macOS ARM64 native. Language correction default aktif. Parser menerima OCRResult dan tidak melakukan OCR ulang. Default CLI extract melanjutkan ke validasi data, quality assessment dan klasifikasi review; validator tidak memanggil OCR. Tidak ada database, dashboard, worker paralel, fallback OCR, API eksternal atau batch produksi.
 
 ```sh
 make setup
@@ -26,7 +26,7 @@ python -m ktp_extractor.cli parse --input tests/fixtures/complete_ktp.json
 python -m ktp_extractor.cli evaluate-parser --input data/samples --ground-truth data/ground_truth/labels.json --limit 100
 ```
 
-Terminal hanya menampilkan ID anonim, document/OCR/extraction status, jumlah field/missing, warning codes dan waktu. Nilai identitas tidak dicetak. JSON terstruktur hanya disimpan bila `--output` diberikan. Existing output tidak ditimpa; gunakan `--overwrite` secara eksplisit. Gunakan nama file anonim, bukan NIK/nama. Nama berisi 16 digit atau nilai NIK/nama yang cocok akan ditolak.
+Terminal hanya menampilkan ID anonim, document/OCR/extraction status, jumlah field/missing, warning codes dan waktu. Nilai identitas tidak dicetak. JSON terstruktur hanya disimpan bila `--output` diberikan. Output extract mempertahankan key/data Tahap 1 dan menambahkan metadata validasi; gunakan --extraction-only untuk format lama. Existing output tidak ditimpa; gunakan `--overwrite` secara eksplisit. Gunakan nama file anonim, bukan NIK/nama. Nama berisi 16 digit atau nilai NIK/nama yang cocok akan ditolak.
 
 Default extraction fields: nik, nama_lengkap, tempat_lahir, tanggal_lahir, jenis_kelamin, alamat, rt, rw, kelurahan_desa, kecamatan, kabupaten_kota, provinsi, pekerjaan, kewarganegaraan. Field opsional: golongan_darah, agama, status_perkawinan, berlaku_hingga. Field nonaktif tidak disertakan dalam data, confidence dan provenance JSON. NIK/RT/RW berupa string; tanggal berupa ISO. Field tidak terbaca bernilai null. NIK tidak digunakan untuk menurunkan tanggal, gender atau wilayah.
 
@@ -57,4 +57,37 @@ Prioritas NIK/nama adalah indikator kelengkapan OCR, bukan aturan master nasabah
 
 Detail algoritma, status, schema dan batasan: [KTP_PARSER.md](docs/KTP_PARSER.md), [JSON schema](docs/extraction.schema.json). Hasil aktual dan checklist: [PHASE_1_REPORT.md](docs/PHASE_1_REPORT.md).
 
-Tahap 0 dipertahankan di [PHASE_0_REPORT.md](docs/PHASE_0_REPORT.md), docs/BENCHMARK.md, source benchmark/Paddle dan CLI `python -m ktp_extractor.legacy_cli`. Untuk eksperimen historis terpisah: pasang requirements-legacy.lock pada environment terpisah (`pip install --no-deps -r requirements-legacy.lock`), install package editable, provision model dengan scripts/download_models.py. `RUN_LEGACY_INTEGRATION=1` mengaktifkan test legacy; tidak dijalankan dalam test native Tahap 1. Legacy bukan fallback extraction. Tidak ada implementasi Tahap 2.
+Tahap 0 dipertahankan di [PHASE_0_REPORT.md](docs/PHASE_0_REPORT.md), docs/BENCHMARK.md, source benchmark/Paddle dan CLI `python -m ktp_extractor.legacy_cli`. Untuk eksperimen historis terpisah: pasang requirements-legacy.lock pada environment terpisah (`pip install --no-deps -r requirements-legacy.lock`), install package editable, provision model dengan scripts/download_models.py. `RUN_LEGACY_INTEGRATION=1` mengaktifkan test legacy; tidak dijalankan dalam test native Tahap 1. Legacy bukan fallback extraction. Tidak ada implementasi Tahap 3.
+
+
+## Validasi Tahap 2
+
+```sh
+python -m ktp_extractor.cli extract --image data/samples/sample_001.jpg
+python -m ktp_extractor.cli extract --image data/samples/sample_001.jpg --output output/extraction/image_0001.json
+python -m ktp_extractor.cli validate --input output/extraction/image_0001.json
+python -m ktp_extractor.cli validate --input output/extraction/image_0001.json --output output/extraction/image_0002.json --config config.example.json
+python -m ktp_extractor.cli evaluate-validation --input data/samples --ground-truth data/ground_truth/labels.json --limit 100
+```
+
+Validator dapat dipakai tanpa engine: `KTPValidator(rules, reference_date).validate(extraction_result)`. API `ExtractionPipeline.extract()` tetap parser-only untuk compatibility; `extract_validated()` dan default CLI extract menjalankan seluruh pipeline. CLI parse dan evaluate-parser Tahap 1 tetap tersedia. JSON validasi mempertahankan original `data`, `status`, `warnings`, confidence dan kandidat; normalisasi aman berada di `normalized_data`. Existing extraction JSON dapat dibaca kembali tanpa mengakumulasi timing validation lama.
+
+Status otomatis: READY, NEEDS_REVIEW, FAILED, UNSUPPORTED. `human_verification_status` selalu `unreviewed`. READY hanya pemeriksaan otomatis awal, bukan bukti keaslian/kebenaran identitas atau persetujuan import GMV. Priority fields merupakan indikator kualitas OCR, bukan mandatory fields master nasabah.
+
+Konfigurasi terpusat ada di section `validation` pada config.example.json. Kategori confidence awal high >=0.95, medium >=0.80, low <0.80, unknown bila tidak tersedia. Default minimum priority untuk review adalah 0.90, terpisah dari kategori confidence. Semuanya belum terkalibrasi. Priority, optional fields, optional review policy dan critical warnings configurable. Lima syarat inti READY harus tetap aktif; untuk mengubah scope, ubah priority_fields, bukan menonaktifkan pemeriksaan keselamatan tersebut. Unknown priority confidence selalu review; high confidence dengan format invalid tetap review.
+
+Evaluasi memakai Relaxed 0.80, Balanced 0.90, Strict 0.95. Ubah dengan --relaxed-min, --balanced-min, --strict-min. Setiap gambar hanya di-OCR satu kali; tiga threshold memakai hasil ekstraksi yang sama. Tidak ada model/API tambahan atau lookup identitas. Evaluasi dibatasi 100 record dan tidak menjadi batch processor produksi. Gunakan `--reference-date YYYY-MM-DD` untuk audit/reproduksibilitas tanggal, default tanggal lokal saat validator dibuat.
+
+```sh
+# Stress test fiktif: confidence pada corpus ini adalah input simulasi, bukan output Vision.
+python scripts/create_phase2_dataset.py
+python -m ktp_extractor.cli evaluate-validation --input data/synthetic/phase2/extractions --input-format extractions --ground-truth data/synthetic/phase2/labels.json --reference-date 2026-12-15
+# Evaluasi native lokal, tidak membaca KTP nasabah:
+python -m ktp_extractor.cli evaluate-validation --input data/synthetic/phase1 --ground-truth data/synthetic/phase1/labels.json --output output/validation/native --reference-date 2026-12-15
+```
+
+Enam report agregat: validation_summary.json, validation_summary.csv, field_validation.csv, threshold_comparison.csv, review_reason_summary.csv, validation_report.md. Default directory output/validation; rerun memerlukan --overwrite. Tidak menyertakan nilai identitas atau nama file input. Accuracy/false acceptance/false review tanpa ground truth adalah N/A; anotasi parsial yang semuanya cocok tidak dianggap dokumen benar. Estimasi review 50K hanya ekstrapolasi.
+
+Batasan penting: confidence tinggi tidak menjamin data benar. Pada fixture native masih ada alamat salah yang memenuhi format dan lolos READY pada ketiga threshold. Tidak ada threshold produksi yang dipilih dari sampel sintetis. Kalibrasi dan production acceptance dengan data sah, serta holdout bila memungkinkan, wajib dilakukan sebelum batch 50.000.
+
+Arsitektur, denominator evaluasi, warning/severity dan batasan: [DATA_VALIDATION.md](docs/DATA_VALIDATION.md). Schema augmented output: [validation.schema.json](docs/validation.schema.json). Hasil aktual/checklist: [PHASE_2_REPORT.md](docs/PHASE_2_REPORT.md). Laporan Tahap 0–1 dipertahankan sebagai historis. Pekerjaan berhenti pada Tahap 2.

@@ -43,4 +43,4 @@ def write_private(path: Path, text: str, overwrite: bool = False) -> None:
 def write_structured(path: Path, result, overwrite: bool = False) -> None:
     data = result.to_dict()
     validate_output_name(path, data["data"])
-    write_private(path, json.dumps(data, indent=2, ensure_ascii=False)+"\n", overwrite)
+    write_private(path, json.dumps(data, indent=2, ensure_ascii=False, allow_nan=False)+"\n", overwrite)

@@ -1,0 +1,903 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Extraction plus automated KTP validation 1.0",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "image_id",
+    "document_type",
+    "engine",
+    "profile",
+    "language",
+    "status",
+    "ocr_status",
+    "data",
+    "field_confidence",
+    "field_matching_quality",
+    "field_sources",
+    "missing_fields",
+    "warnings",
+    "timing",
+    "validation_schema_version",
+    "extraction_status",
+    "validation_status",
+    "human_verification_status",
+    "normalized_data",
+    "quality",
+    "summary",
+    "field_results",
+    "validation_issues",
+    "review_reasons",
+    "validation_policy",
+    "extraction_timing"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "1.0"
+    },
+    "image_id": {
+      "type": "string"
+    },
+    "document_type": {
+      "enum": [
+        "ktp",
+        "non_ktp",
+        "unknown"
+      ]
+    },
+    "engine": {
+      "type": "string"
+    },
+    "profile": {
+      "type": "string"
+    },
+    "language": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "status": {
+      "enum": [
+        "extracted",
+        "partial",
+        "needs_review",
+        "unsupported_document",
+        "failed"
+      ]
+    },
+    "ocr_status": {
+      "enum": [
+        "unknown",
+        "success",
+        "failed"
+      ]
+    },
+    "data": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "nik": {
+          "type": [
+            "string",
+            "number",
+            "boolean",
+            "null"
+          ]
+        },
+        "nama_lengkap": {
+          "type": [
+            "string",
+            "number",
+            "boolean",
+            "null"
+          ]
+        },
+        "tempat_lahir": {
+          "type": [
+            "string",
+            "number",
+            "boolean",
+            "null"
+          ]
+        },
+        "tanggal_lahir": {
+          "type": [
+            "string",
+            "number",
+            "boolean",
+            "null"
+          ]
+        },
+        "jenis_kelamin": {
+          "type": [
+            "string",
+            "number",
+            "boolean",
+            "null"
+          ]
+        },
+        "golongan_darah": {
+          "type": [
+            "string",
+            "number",
+            "boolean",
+            "null"
+          ]
+        },
+        "alamat": {
+          "type": [
+            "string",
+            "number",
+            "boolean",
+            "null"
+          ]
+        },
+        "rt": {
+          "type": [
+            "string",
+            "number",
+            "boolean",
+            "null"
+          ]
+        },
+        "rw": {
+          "type": [
+            "string",
+            "number",
+            "boolean",
+            "null"
+          ]
+        },
+        "kelurahan_desa": {
+          "type": [
+            "string",
+            "number",
+            "boolean",
+            "null"
+          ]
+        },
+        "kecamatan": {
+          "type": [
+            "string",
+            "number",
+            "boolean",
+            "null"
+          ]
+        },
+        "kabupaten_kota": {
+          "type": [
+            "string",
+            "number",
+            "boolean",
+            "null"
+          ]
+        },
+        "provinsi": {
+          "type": [
+            "string",
+            "number",
+            "boolean",
+            "null"
+          ]
+        },
+        "agama": {
+          "type": [
+            "string",
+            "number",
+            "boolean",
+            "null"
+          ]
+        },
+        "status_perkawinan": {
+          "type": [
+            "string",
+            "number",
+            "boolean",
+            "null"
+          ]
+        },
+        "pekerjaan": {
+          "type": [
+            "string",
+            "number",
+            "boolean",
+            "null"
+          ]
+        },
+        "kewarganegaraan": {
+          "type": [
+            "string",
+            "number",
+            "boolean",
+            "null"
+          ]
+        },
+        "berlaku_hingga": {
+          "type": [
+            "string",
+            "number",
+            "boolean",
+            "null"
+          ]
+        }
+      }
+    },
+    "field_confidence": {
+      "type": "object",
+      "propertyNames": {
+        "enum": [
+          "nik",
+          "nama_lengkap",
+          "tempat_lahir",
+          "tanggal_lahir",
+          "jenis_kelamin",
+          "golongan_darah",
+          "alamat",
+          "rt",
+          "rw",
+          "kelurahan_desa",
+          "kecamatan",
+          "kabupaten_kota",
+          "provinsi",
+          "agama",
+          "status_perkawinan",
+          "pekerjaan",
+          "kewarganegaraan",
+          "berlaku_hingga"
+        ]
+      },
+      "additionalProperties": {
+        "type": [
+          "number",
+          "null"
+        ]
+      }
+    },
+    "field_matching_quality": {
+      "type": "object",
+      "propertyNames": {
+        "enum": [
+          "nik",
+          "nama_lengkap",
+          "tempat_lahir",
+          "tanggal_lahir",
+          "jenis_kelamin",
+          "golongan_darah",
+          "alamat",
+          "rt",
+          "rw",
+          "kelurahan_desa",
+          "kecamatan",
+          "kabupaten_kota",
+          "provinsi",
+          "agama",
+          "status_perkawinan",
+          "pekerjaan",
+          "kewarganegaraan",
+          "berlaku_hingga"
+        ]
+      },
+      "additionalProperties": {
+        "type": [
+          "object",
+          "null"
+        ]
+      }
+    },
+    "field_sources": {
+      "type": "object",
+      "propertyNames": {
+        "enum": [
+          "nik",
+          "nama_lengkap",
+          "tempat_lahir",
+          "tanggal_lahir",
+          "jenis_kelamin",
+          "golongan_darah",
+          "alamat",
+          "rt",
+          "rw",
+          "kelurahan_desa",
+          "kecamatan",
+          "kabupaten_kota",
+          "provinsi",
+          "agama",
+          "status_perkawinan",
+          "pekerjaan",
+          "kewarganegaraan",
+          "berlaku_hingga"
+        ]
+      },
+      "additionalProperties": {
+        "type": "array",
+        "items": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "missing_fields": {
+      "type": "array",
+      "items": {
+        "enum": [
+          "nik",
+          "nama_lengkap",
+          "tempat_lahir",
+          "tanggal_lahir",
+          "jenis_kelamin",
+          "golongan_darah",
+          "alamat",
+          "rt",
+          "rw",
+          "kelurahan_desa",
+          "kecamatan",
+          "kabupaten_kota",
+          "provinsi",
+          "agama",
+          "status_perkawinan",
+          "pekerjaan",
+          "kewarganegaraan",
+          "berlaku_hingga"
+        ]
+      },
+      "uniqueItems": true
+    },
+    "warnings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "code"
+        ],
+        "properties": {
+          "code": {
+            "enum": [
+              "AMBIGUOUS_DATE",
+              "AMBIGUOUS_LABEL",
+              "AMBIGUOUS_NIK",
+              "BOUNDING_BOX_UNAVAILABLE",
+              "DOCUMENT_TYPE_UNKNOWN",
+              "EMPTY_OCR_RESULT",
+              "FIELD_NOT_FOUND",
+              "IMAGE_READ_ERROR",
+              "INVALID_DATE_FORMAT",
+              "INVALID_NIK_FORMAT",
+              "LOW_OCR_CONFIDENCE",
+              "MULTIPLE_FIELD_CANDIDATES",
+              "OCR_ERROR",
+              "PARSER_ERROR",
+              "UNSUPPORTED_DOCUMENT"
+            ]
+          },
+          "field": {
+            "enum": [
+              "nik",
+              "nama_lengkap",
+              "tempat_lahir",
+              "tanggal_lahir",
+              "jenis_kelamin",
+              "golongan_darah",
+              "alamat",
+              "rt",
+              "rw",
+              "kelurahan_desa",
+              "kecamatan",
+              "kabupaten_kota",
+              "provinsi",
+              "agama",
+              "status_perkawinan",
+              "pekerjaan",
+              "kewarganegaraan",
+              "berlaku_hingga"
+            ]
+          }
+        }
+      }
+    },
+    "timing": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "number",
+        "minimum": 0
+      }
+    },
+    "field_candidates": {
+      "type": "object",
+      "propertyNames": {
+        "enum": [
+          "nik",
+          "nama_lengkap",
+          "tempat_lahir",
+          "tanggal_lahir",
+          "jenis_kelamin",
+          "golongan_darah",
+          "alamat",
+          "rt",
+          "rw",
+          "kelurahan_desa",
+          "kecamatan",
+          "kabupaten_kota",
+          "provinsi",
+          "agama",
+          "status_perkawinan",
+          "pekerjaan",
+          "kewarganegaraan",
+          "berlaku_hingga"
+        ]
+      },
+      "additionalProperties": {
+        "type": "array",
+        "items": {
+          "type": [
+            "string",
+            "number",
+            "boolean",
+            "null"
+          ]
+        }
+      }
+    },
+    "validation_schema_version": {
+      "const": "1.0"
+    },
+    "extraction_status": {
+      "enum": [
+        "extracted",
+        "partial",
+        "needs_review",
+        "unsupported_document",
+        "failed"
+      ]
+    },
+    "validation_status": {
+      "enum": [
+        "READY",
+        "NEEDS_REVIEW",
+        "FAILED",
+        "UNSUPPORTED"
+      ]
+    },
+    "human_verification_status": {
+      "const": "unreviewed"
+    },
+    "normalized_data": {
+      "type": "object",
+      "propertyNames": {
+        "enum": [
+          "nik",
+          "nama_lengkap",
+          "tempat_lahir",
+          "tanggal_lahir",
+          "jenis_kelamin",
+          "golongan_darah",
+          "alamat",
+          "rt",
+          "rw",
+          "kelurahan_desa",
+          "kecamatan",
+          "kabupaten_kota",
+          "provinsi",
+          "agama",
+          "status_perkawinan",
+          "pekerjaan",
+          "kewarganegaraan",
+          "berlaku_hingga"
+        ]
+      },
+      "additionalProperties": {
+        "type": [
+          "string",
+          "number",
+          "boolean",
+          "null"
+        ]
+      }
+    },
+    "quality": {
+      "type": "object"
+    },
+    "summary": {
+      "type": "object",
+      "required": [
+        "enabled_fields",
+        "valid_fields",
+        "invalid_fields",
+        "missing_fields",
+        "ambiguous_fields",
+        "unchecked_fields"
+      ],
+      "additionalProperties": {
+        "type": "integer",
+        "minimum": 0
+      }
+    },
+    "field_results": {
+      "type": "object",
+      "propertyNames": {
+        "enum": [
+          "nik",
+          "nama_lengkap",
+          "tempat_lahir",
+          "tanggal_lahir",
+          "jenis_kelamin",
+          "golongan_darah",
+          "alamat",
+          "rt",
+          "rw",
+          "kelurahan_desa",
+          "kecamatan",
+          "kabupaten_kota",
+          "provinsi",
+          "agama",
+          "status_perkawinan",
+          "pekerjaan",
+          "kewarganegaraan",
+          "berlaku_hingga"
+        ]
+      },
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "status",
+          "ocr_confidence",
+          "confidence_category",
+          "field_matching_quality",
+          "issues"
+        ],
+        "properties": {
+          "status": {
+            "enum": [
+              "valid",
+              "invalid",
+              "missing",
+              "ambiguous",
+              "unchecked"
+            ]
+          },
+          "ocr_confidence": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "minimum": 0,
+            "maximum": 1
+          },
+          "confidence_category": {
+            "enum": [
+              "high",
+              "medium",
+              "low",
+              "unknown"
+            ]
+          },
+          "field_matching_quality": {
+            "type": "object"
+          },
+          "issues": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "code",
+                "field",
+                "severity",
+                "message",
+                "requires_review"
+              ],
+              "properties": {
+                "code": {
+                  "enum": [
+                    "INVALID_NIK_LENGTH",
+                    "INVALID_NIK_CHARACTERS",
+                    "AMBIGUOUS_NIK",
+                    "INVALID_NAME_FORMAT",
+                    "INVALID_DATE_FORMAT",
+                    "INVALID_CALENDAR_DATE",
+                    "FUTURE_BIRTH_DATE",
+                    "INVALID_RT_RW_FORMAT",
+                    "UNKNOWN_GENDER_VALUE",
+                    "UNKNOWN_NATIONALITY_VALUE",
+                    "MISSING_PRIORITY_FIELD",
+                    "INVALID_PRIORITY_FIELD",
+                    "AMBIGUOUS_PRIORITY_FIELD",
+                    "LOW_FIELD_CONFIDENCE",
+                    "UNKNOWN_FIELD_CONFIDENCE",
+                    "FIELD_LABEL_CONTAMINATION",
+                    "LOW_IMAGE_QUALITY",
+                    "DOCUMENT_TYPE_UNKNOWN",
+                    "UNSUPPORTED_DOCUMENT",
+                    "OCR_ERROR",
+                    "PARSER_ERROR",
+                    "VALIDATION_ERROR",
+                    "FIELD_REQUIRED_FOR_REVIEW",
+                    "FIELD_NOT_FOUND",
+                    "INVALID_FIELD_TYPE",
+                    "CONTROL_CHARACTERS",
+                    "MULTIPLE_FIELD_CANDIDATES",
+                    "AMBIGUOUS_DATE",
+                    "INVALID_NIK_FORMAT",
+                    "AMBIGUOUS_LABEL",
+                    "BOUNDING_BOX_UNAVAILABLE",
+                    "EMPTY_OCR_RESULT",
+                    "IMAGE_READ_ERROR",
+                    "LOW_OCR_CONFIDENCE",
+                    "UNKNOWN_OCR_STATUS",
+                    "PARSER_REVIEW_REQUIRED"
+                  ]
+                },
+                "field": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "enum": [
+                    null,
+                    "nik",
+                    "nama_lengkap",
+                    "tempat_lahir",
+                    "tanggal_lahir",
+                    "jenis_kelamin",
+                    "golongan_darah",
+                    "alamat",
+                    "rt",
+                    "rw",
+                    "kelurahan_desa",
+                    "kecamatan",
+                    "kabupaten_kota",
+                    "provinsi",
+                    "agama",
+                    "status_perkawinan",
+                    "pekerjaan",
+                    "kewarganegaraan",
+                    "berlaku_hingga"
+                  ]
+                },
+                "severity": {
+                  "enum": [
+                    "INFO",
+                    "WARNING",
+                    "ERROR"
+                  ]
+                },
+                "message": {
+                  "enum": [
+                    "NIK length does not meet the 16-digit format.",
+                    "NIK must be a string containing ASCII digits only.",
+                    "NIK contains uncertain characters or conflicting candidates.",
+                    "Name must contain readable letters.",
+                    "Birth date must use a complete ISO date.",
+                    "Birth date is not a valid calendar date.",
+                    "Birth date is later than the reference date.",
+                    "RT and RW must retain their observed digit strings.",
+                    "Gender cannot be normalized with certainty.",
+                    "Nationality cannot be normalized with certainty.",
+                    "A configured priority field is unavailable.",
+                    "A priority field does not pass available validation rules.",
+                    "A priority field requires disambiguation.",
+                    "Field confidence is below the configured review minimum.",
+                    "Field confidence is unavailable or unusable.",
+                    "A value contains evidence of a field label boundary.",
+                    "Image quality information suggests additional inspection.",
+                    "The document type is uncertain.",
+                    "The document is not classified as KTP.",
+                    "OCR did not complete successfully.",
+                    "Structured parsing failed.",
+                    "Validation did not complete successfully.",
+                    "A review priority field is missing.",
+                    "An enabled field has no observed value.",
+                    "The observed value has an unsupported data type.",
+                    "A value contains disallowed control characters.",
+                    "Conflicting candidates were retained for review.",
+                    "The birth date has conflicting or uncertain candidates.",
+                    "The parser reported an invalid NIK format.",
+                    "The parser could not resolve a field label.",
+                    "Spatial coordinates were unavailable during parsing.",
+                    "OCR produced no readable text.",
+                    "The image could not be loaded.",
+                    "The parser reported uncertain OCR confidence.",
+                    "The source does not establish successful OCR.",
+                    "The source requests parser review without a resolved reason."
+                  ]
+                },
+                "requires_review": {
+                  "type": "boolean"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "validation_issues": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "code",
+          "field",
+          "severity",
+          "message",
+          "requires_review"
+        ],
+        "properties": {
+          "code": {
+            "enum": [
+              "INVALID_NIK_LENGTH",
+              "INVALID_NIK_CHARACTERS",
+              "AMBIGUOUS_NIK",
+              "INVALID_NAME_FORMAT",
+              "INVALID_DATE_FORMAT",
+              "INVALID_CALENDAR_DATE",
+              "FUTURE_BIRTH_DATE",
+              "INVALID_RT_RW_FORMAT",
+              "UNKNOWN_GENDER_VALUE",
+              "UNKNOWN_NATIONALITY_VALUE",
+              "MISSING_PRIORITY_FIELD",
+              "INVALID_PRIORITY_FIELD",
+              "AMBIGUOUS_PRIORITY_FIELD",
+              "LOW_FIELD_CONFIDENCE",
+              "UNKNOWN_FIELD_CONFIDENCE",
+              "FIELD_LABEL_CONTAMINATION",
+              "LOW_IMAGE_QUALITY",
+              "DOCUMENT_TYPE_UNKNOWN",
+              "UNSUPPORTED_DOCUMENT",
+              "OCR_ERROR",
+              "PARSER_ERROR",
+              "VALIDATION_ERROR",
+              "FIELD_REQUIRED_FOR_REVIEW",
+              "FIELD_NOT_FOUND",
+              "INVALID_FIELD_TYPE",
+              "CONTROL_CHARACTERS",
+              "MULTIPLE_FIELD_CANDIDATES",
+              "AMBIGUOUS_DATE",
+              "INVALID_NIK_FORMAT",
+              "AMBIGUOUS_LABEL",
+              "BOUNDING_BOX_UNAVAILABLE",
+              "EMPTY_OCR_RESULT",
+              "IMAGE_READ_ERROR",
+              "LOW_OCR_CONFIDENCE",
+              "UNKNOWN_OCR_STATUS",
+              "PARSER_REVIEW_REQUIRED"
+            ]
+          },
+          "field": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              null,
+              "nik",
+              "nama_lengkap",
+              "tempat_lahir",
+              "tanggal_lahir",
+              "jenis_kelamin",
+              "golongan_darah",
+              "alamat",
+              "rt",
+              "rw",
+              "kelurahan_desa",
+              "kecamatan",
+              "kabupaten_kota",
+              "provinsi",
+              "agama",
+              "status_perkawinan",
+              "pekerjaan",
+              "kewarganegaraan",
+              "berlaku_hingga"
+            ]
+          },
+          "severity": {
+            "enum": [
+              "INFO",
+              "WARNING",
+              "ERROR"
+            ]
+          },
+          "message": {
+            "enum": [
+              "NIK length does not meet the 16-digit format.",
+              "NIK must be a string containing ASCII digits only.",
+              "NIK contains uncertain characters or conflicting candidates.",
+              "Name must contain readable letters.",
+              "Birth date must use a complete ISO date.",
+              "Birth date is not a valid calendar date.",
+              "Birth date is later than the reference date.",
+              "RT and RW must retain their observed digit strings.",
+              "Gender cannot be normalized with certainty.",
+              "Nationality cannot be normalized with certainty.",
+              "A configured priority field is unavailable.",
+              "A priority field does not pass available validation rules.",
+              "A priority field requires disambiguation.",
+              "Field confidence is below the configured review minimum.",
+              "Field confidence is unavailable or unusable.",
+              "A value contains evidence of a field label boundary.",
+              "Image quality information suggests additional inspection.",
+              "The document type is uncertain.",
+              "The document is not classified as KTP.",
+              "OCR did not complete successfully.",
+              "Structured parsing failed.",
+              "Validation did not complete successfully.",
+              "A review priority field is missing.",
+              "An enabled field has no observed value.",
+              "The observed value has an unsupported data type.",
+              "A value contains disallowed control characters.",
+              "Conflicting candidates were retained for review.",
+              "The birth date has conflicting or uncertain candidates.",
+              "The parser reported an invalid NIK format.",
+              "The parser could not resolve a field label.",
+              "Spatial coordinates were unavailable during parsing.",
+              "OCR produced no readable text.",
+              "The image could not be loaded.",
+              "The parser reported uncertain OCR confidence.",
+              "The source does not establish successful OCR.",
+              "The source requests parser review without a resolved reason."
+            ]
+          },
+          "requires_review": {
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    "review_reasons": {
+      "type": "array",
+      "items": {
+        "enum": [
+          "INVALID_NIK_LENGTH",
+          "INVALID_NIK_CHARACTERS",
+          "AMBIGUOUS_NIK",
+          "INVALID_NAME_FORMAT",
+          "INVALID_DATE_FORMAT",
+          "INVALID_CALENDAR_DATE",
+          "FUTURE_BIRTH_DATE",
+          "INVALID_RT_RW_FORMAT",
+          "UNKNOWN_GENDER_VALUE",
+          "UNKNOWN_NATIONALITY_VALUE",
+          "MISSING_PRIORITY_FIELD",
+          "INVALID_PRIORITY_FIELD",
+          "AMBIGUOUS_PRIORITY_FIELD",
+          "LOW_FIELD_CONFIDENCE",
+          "UNKNOWN_FIELD_CONFIDENCE",
+          "FIELD_LABEL_CONTAMINATION",
+          "LOW_IMAGE_QUALITY",
+          "DOCUMENT_TYPE_UNKNOWN",
+          "UNSUPPORTED_DOCUMENT",
+          "OCR_ERROR",
+          "PARSER_ERROR",
+          "VALIDATION_ERROR",
+          "FIELD_REQUIRED_FOR_REVIEW",
+          "FIELD_NOT_FOUND",
+          "INVALID_FIELD_TYPE",
+          "CONTROL_CHARACTERS",
+          "MULTIPLE_FIELD_CANDIDATES",
+          "AMBIGUOUS_DATE",
+          "INVALID_NIK_FORMAT",
+          "AMBIGUOUS_LABEL",
+          "BOUNDING_BOX_UNAVAILABLE",
+          "EMPTY_OCR_RESULT",
+          "IMAGE_READ_ERROR",
+          "LOW_OCR_CONFIDENCE",
+          "UNKNOWN_OCR_STATUS",
+          "PARSER_REVIEW_REQUIRED"
+        ]
+      }
+    },
+    "validation_policy": {
+      "type": "object"
+    },
+    "extraction_timing": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "number",
+        "minimum": 0
+      }
+    }
+  }
+}

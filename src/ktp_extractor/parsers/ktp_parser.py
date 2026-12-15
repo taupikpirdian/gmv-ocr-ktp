@@ -5,7 +5,7 @@ from ktp_extractor.config import ExtractionConfig
 from ktp_extractor.models.extraction_result import ExtractionResult, anonymous_id
 from ktp_extractor.models.ocr_result import OCRResult
 from .field_extractor import Candidate, extract_candidates
-from .normalizer import normalize_nik, normalize_simple, split_birth
+from .normalizer import normalize_nik, normalize_simple, split_birth, DATE_PATTERN
 from .spatial_parser import reconstruct, TextRow
 
 NON_KTP = re.compile(r"^(?:INVOICE|FAKTUR|PASPOR|PASSPORT|KARTU KELUARGA|SURAT IZIN MENGEMUDI|SURAT KETERANGAN|REKENING)(?:\s|$)", re.I)
@@ -81,6 +81,9 @@ class KTPParser:
                             expanded.setdefault(name, []).append((value, candidate))
                     if error and "tanggal_lahir" in self.config.enabled_fields:
                         result.add_warning(error, "tanggal_lahir")
+                        observed_dates = [match[0] for match in DATE_PATTERN.finditer(candidate.value)]
+                        if observed_dates:
+                            result.field_candidates.setdefault("tanggal_lahir", []).extend(observed_dates)
                 elif key == "rt_rw":
                     parts = candidate.value.split("/")
                     if len(parts) == 2:
@@ -92,7 +95,10 @@ class KTPParser:
         for name in self.config.enabled_fields:
             values = expanded.get(name, [])
             distinct = {value for value, _ in values if value is not None and value != ""}
+            if name == "tanggal_lahir" and result.field_candidates.get(name) and values:
+                result.field_candidates[name].extend(value for value, _ in values)
             if len(distinct) > 1:
+                result.field_candidates[name] = [value for value, _ in values]
                 result.add_warning("MULTIPLE_FIELD_CANDIDATES", name)
             elif len(distinct) == 1:
                 value = next(iter(distinct))

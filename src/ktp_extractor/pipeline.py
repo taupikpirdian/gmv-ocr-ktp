@@ -1,5 +1,11 @@
 """Single-image extraction: exactly one Vision inference, parser never re-runs OCR."""
 from pathlib import Path
+from datetime import date
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from ktp_extractor.validators.validation_rules import ValidationRules
+    from ktp_extractor.models.validation_result import ValidationResult
 from time import perf_counter
 from uuid import uuid4
 from ktp_extractor.config import ExtractionConfig
@@ -56,3 +62,9 @@ class ExtractionPipeline:
             timing["total_ms"] = (perf_counter()-start)*1000
             result.timing = timing
         return result
+
+    def extract_validated(self, path: Path, rules: "ValidationRules | None" = None,
+                          reference_date: date | None = None) -> "ValidationResult":
+        """Phase 2 entry point; preserve extract() as the Phase 1 low-level API."""
+        from ktp_extractor.validators.ktp_validator import KTPValidator
+        return KTPValidator(rules, reference_date).validate(self.extract(path))

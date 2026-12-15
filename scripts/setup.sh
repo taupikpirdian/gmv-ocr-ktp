@@ -19,5 +19,5 @@ CHECK
 "$VENV/bin/python" -m pip install --no-deps -r requirements.lock
 "$VENV/bin/python" -m pip install --no-deps -e .
 "$VENV/bin/python" -m pip check
-mkdir -p data/samples data/ground_truth data/synthetic output/extraction output/evaluation
-chmod 700 data data/samples data/ground_truth data/synthetic output output/extraction output/evaluation
+mkdir -p data/samples data/ground_truth data/synthetic output/extraction output/evaluation output/validation
+chmod 700 data data/samples data/ground_truth data/synthetic output output/extraction output/evaluation output/validation

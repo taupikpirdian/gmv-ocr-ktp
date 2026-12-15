@@ -1,5 +1,7 @@
 """Apple Vision-only extraction CLI. Historical benchmark lives in legacy_cli."""
 from dataclasses import replace
+from datetime import date
+import re
 import json
 import os
 from pathlib import Path
@@ -14,6 +16,9 @@ from ktp_extractor.pipeline import ExtractionPipeline
 from ktp_extractor.utils.hardware import detect
 from ktp_extractor.utils.logger import quiet_native
 from ktp_extractor.utils.storage import write_structured, validate_output_name
+from ktp_extractor.validators.ktp_validator import KTPValidator
+from ktp_extractor.validators.validation_rules import ValidationRules
+from ktp_extractor.models.validation_result import ValidationResult
 
 app = typer.Typer(no_args_is_help=True, pretty_exceptions_enable=False)
 console = Console()
@@ -38,11 +43,11 @@ def output_preflight(output: Path | None, overwrite: bool, source: Path | None =
             raise FileExistsError("output_exists")
 
 
-def finish(result: ExtractionResult, output: Path | None, overwrite: bool) -> None:
+def finish(result: ExtractionResult | ValidationResult, output: Path | None, overwrite: bool) -> None:
     if output:
         write_structured(output, result, overwrite)
     console.print_json(json.dumps(result.safe_summary()))
-    if result.status == "failed":
+    if getattr(result, "status", None) == "failed" or getattr(result, "validation_status", None) == "FAILED":
         raise typer.Exit(1)
 
 
@@ -64,12 +69,15 @@ def doctor() -> None:
 @app.command()
 def extract(image: Path = typer.Option(...), output: Optional[Path] = None,
             config: Optional[Path] = None, language_correction: Optional[bool] = None,
-            fields: Optional[str] = None, overwrite: bool = False) -> None:
+            fields: Optional[str] = None, overwrite: bool = False,
+            extraction_only: bool = False, reference_date: Optional[str] = None) -> None:
     """Extract once using offline Apple Vision Accurate / id-ID. No values printed."""
     try:
         output_preflight(output, overwrite, image)
         selected = options(config, language_correction, fields)
-        result = ExtractionPipeline(selected).extract(image)
+        pipeline = ExtractionPipeline(selected)
+        result = (pipeline.extract(image) if extraction_only else
+                  pipeline.extract_validated(image, ValidationRules.load(config), reference(reference_date)))
         finish(result, output, overwrite)
     except typer.Exit:
         raise
@@ -125,6 +133,60 @@ def evaluate_parser(input: Path = typer.Option(...), ground_truth: Optional[Path
         raise typer.Exit(1)
     except Exception:
         console.print("EVALUATION_ERROR")
+        raise typer.Exit(1)
+
+
+
+def reference(value: str | None) -> date | None:
+    if value is None:
+        return None
+    if not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", value):
+        raise ValueError("invalid_reference_date")
+    return date.fromisoformat(value)
+
+
+@app.command(name="validate")
+def validate_command(input: Path = typer.Option(...), output: Optional[Path] = None,
+                     config: Optional[Path] = None, reference_date: Optional[str] = None,
+                     overwrite: bool = False) -> None:
+    """Validate existing extraction JSON; never instantiate or invoke OCR."""
+    try:
+        output_preflight(output, overwrite, input)
+        extraction = ExtractionResult.from_dict(json.loads(input.read_text()))
+        result = KTPValidator(ValidationRules.load(config), reference(reference_date)).validate(extraction)
+        finish(result, output, overwrite)
+    except typer.Exit:
+        raise
+    except FileExistsError:
+        console.print("OUTPUT_EXISTS: use --overwrite to replace explicitly")
+        raise typer.Exit(1)
+    except Exception:
+        console.print("VALIDATION_INPUT_ERROR")
+        raise typer.Exit(1)
+
+
+@app.command(name="evaluate-validation")
+def evaluate_validation(input: Path = typer.Option(...), ground_truth: Optional[Path] = None,
+                        output: Path = Path("output/validation"), config: Optional[Path] = None,
+                        input_format: str = "images", limit: int = typer.Option(100, min=1, max=100),
+                        reference_date: Optional[str] = None, overwrite: bool = False,
+                        relaxed_min: float = typer.Option(.80, min=0, max=1),
+                        balanced_min: float = typer.Option(.90, min=0, max=1),
+                        strict_min: float = typer.Option(.95, min=0, max=1)) -> None:
+    """Bounded evaluation: one OCR/image, then replay the same extraction at three thresholds."""
+    try:
+        from ktp_extractor.evaluation.validation_evaluator import evaluate_validation_directory
+        summary = evaluate_validation_directory(input, ground_truth, output,
+                    ExtractionConfig.load(config) if input_format == "images" else ExtractionConfig(),
+                    ValidationRules.load(config), limit, overwrite, input_format,
+                    reference(reference_date), {"Relaxed": relaxed_min, "Balanced": balanced_min, "Strict": strict_min})
+        console.print_json(json.dumps({"reports_generated": True, "documents": summary["total_documents"],
+                                      "threshold_profiles": [r["profile"] for r in summary["profiles"]]}))
+    except FileExistsError:
+        console.print("OUTPUT_EXISTS: use --overwrite to replace explicitly")
+        raise typer.Exit(1)
+    except Exception:
+        console.print("VALIDATION_EVALUATION_ERROR")
         raise typer.Exit(1)
 
 
