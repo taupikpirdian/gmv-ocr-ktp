@@ -7,8 +7,8 @@ from ktp_extractor.parsers.field_labels import COMPILED
 from .validation_rules import ValidationRules
 
 TEXT_FIELDS = frozenset({"nama_lengkap", "tempat_lahir", "alamat", "kelurahan_desa", "kecamatan",
-                         "kabupaten_kota", "provinsi", "pekerjaan"})
-CHECKED_FIELDS = TEXT_FIELDS | {"nik", "tanggal_lahir", "jenis_kelamin", "rt", "rw", "kewarganegaraan"}
+                         "kabupaten_kota", "provinsi", "pekerjaan", "tempat_penerbitan"})
+CHECKED_FIELDS = TEXT_FIELDS | {"nik", "tanggal_lahir", "tanggal_penerbitan", "jenis_kelamin", "rt", "rw", "kewarganegaraan"}
 
 
 def present(value) -> bool:
@@ -54,7 +54,7 @@ class FieldValidator:
         distinct = {(type(v).__name__, str(v)) for v in candidates}
         ambiguous = source_codes & {"MULTIPLE_FIELD_CANDIDATES", "AMBIGUOUS_NIK", "AMBIGUOUS_DATE"}
         if len(distinct) > 1 or ambiguous:
-            code = ("AMBIGUOUS_NIK" if name == "nik" else "AMBIGUOUS_DATE" if name == "tanggal_lahir"
+            code = ("AMBIGUOUS_NIK" if name == "nik" else "AMBIGUOUS_DATE" if name in {"tanggal_lahir", "tanggal_penerbitan"}
                     else "MULTIPLE_FIELD_CANDIDATES")
             if name == "nik" and isinstance(value, str):
                 if len(value) != 16:
@@ -63,7 +63,7 @@ class FieldValidator:
                     issue("INVALID_NIK_CHARACTERS", "invalid")
             issue(code, "ambiguous", "WARNING")
             return FieldValidationResult(status, issues=issues), value
-        if name == "tanggal_lahir" and "INVALID_DATE_FORMAT" in source_codes and not present(value):
+        if name in {"tanggal_lahir", "tanggal_penerbitan"} and "INVALID_DATE_FORMAT" in source_codes and not present(value):
             code = "INVALID_DATE_FORMAT"
             if len(candidates) == 1 and isinstance(candidates[0], str):
                 observed = re.fullmatch(r"([0-9]{1,2})[-/.]([0-9]{1,2})[-/.]([0-9]{4})", candidates[0])
@@ -84,7 +84,12 @@ class FieldValidator:
             return FieldValidationResult(status, issues=issues), value
         if name not in CHECKED_FIELDS or name not in self.rules.priority_fields+self.rules.optional_fields:
             return FieldValidationResult("unchecked"), value
-        if name == "tanggal_lahir":
+        if name in {"tanggal_lahir", "tanggal_penerbitan"}:
+            if name == "tanggal_penerbitan" and isinstance(value, str):
+                from ktp_extractor.parsers.normalizer import split_birth
+                if not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", value):
+                    _, observed, _ = split_birth(value)
+                    if observed is not None:value = observed
             if isinstance(value, date) and not isinstance(value, datetime):
                 parsed = value
             elif isinstance(value, str) and re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", value):
@@ -96,7 +101,7 @@ class FieldValidator:
             else:
                 issue("INVALID_DATE_FORMAT", "invalid")
                 return FieldValidationResult(status, issues=issues), value
-            if parsed > self.reference_date:
+            if name == "tanggal_lahir" and parsed > self.reference_date:
                 issue("FUTURE_BIRTH_DATE", "invalid")
             return FieldValidationResult(status, issues=issues), parsed.isoformat()
         if not isinstance(value, str):
@@ -131,7 +136,8 @@ class FieldValidator:
                 normalized = canonical
         elif name == "kewarganegaraan":
             canonical = normalized.upper()
-            if canonical not in {"WNI", "WNA"}:
+            explicit_foreign = re.fullmatch(r"WNA(?:\s+|\s*[-:/,]\s*)[A-Z][A-Z .()-]*", canonical)
+            if canonical not in {"WNI", "WNA"} and not explicit_foreign:
                 issue("UNKNOWN_NATIONALITY_VALUE", "ambiguous", "WARNING")
             else:
                 normalized = canonical

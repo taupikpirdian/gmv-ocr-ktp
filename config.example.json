@@ -21,6 +21,7 @@
       "tempat_lahir",
       "tanggal_lahir",
       "jenis_kelamin",
+      "golongan_darah",
       "alamat",
       "rt",
       "rw",
@@ -28,8 +29,13 @@
       "kecamatan",
       "kabupaten_kota",
       "provinsi",
+      "agama",
+      "status_perkawinan",
       "pekerjaan",
-      "kewarganegaraan"
+      "kewarganegaraan",
+      "berlaku_hingga",
+      "tempat_penerbitan",
+      "tanggal_penerbitan"
     ],
     "priority_fields": [
       "nik",
@@ -46,6 +52,7 @@
       "tempat_lahir",
       "tanggal_lahir",
       "jenis_kelamin",
+      "golongan_darah",
       "alamat",
       "rt",
       "rw",
@@ -53,8 +60,13 @@
       "kecamatan",
       "kabupaten_kota",
       "provinsi",
+      "agama",
+      "status_perkawinan",
       "pekerjaan",
-      "kewarganegaraan"
+      "kewarganegaraan",
+      "berlaku_hingga",
+      "tempat_penerbitan",
+      "tanggal_penerbitan"
     ],
     "confidence": {
       "high": 0.95,
@@ -101,7 +113,7 @@
     "output": {
       "save_structured_results": false,
       "save_raw_ocr": false,
-      "format": "jsonl",
+      "format": "json",
       "flush_interval_seconds": 1
     }
   }

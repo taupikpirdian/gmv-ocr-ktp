@@ -133,7 +133,7 @@ def test_dry_run_no_ocr(tmp_path,monkeypatch):
     assert result.exit_code==0 and 'supported_files' in result.stdout
 
 def test_structured_opt_in(tmp_path):
-    cfg=BatchConfig(output=OutputConfig(save_structured_results=True))
+    cfg=BatchConfig(output=OutputConfig(save_structured_results=True,format="jsonl"))
     processor=BatchProcessor(cfg,runtime_factory=FakeRuntime)
     processor.run(dataset(tmp_path),tmp_path/'out',interactive=False)
     assert len((processor.run_directory/'results.jsonl').read_text().splitlines())==1
@@ -162,7 +162,7 @@ def test_coordinator_disk_failure_flushes_partial(tmp_path,monkeypatch):
         if self.written==1:raise OSError('PRIVATE PATH')
         original(self,result)
     monkeypatch.setattr(JSONLResultWriter,'write',write)
-    cfg=BatchConfig(queue_size=1,output=OutputConfig(save_structured_results=True))
+    cfg=BatchConfig(queue_size=1,output=OutputConfig(save_structured_results=True,format="jsonl"))
     processor=BatchProcessor(cfg,runtime_factory=FakeRuntime)
     summary=processor.run(dataset(tmp_path,('ok',)*5),tmp_path/'out',interactive=False)
     assert summary['status']=='FAILED' and summary['error_code']=='DISK_WRITE_ERROR'

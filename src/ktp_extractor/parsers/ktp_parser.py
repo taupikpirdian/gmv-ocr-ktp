@@ -7,6 +7,7 @@ from ktp_extractor.models.ocr_result import OCRResult
 from .field_extractor import Candidate, extract_candidates
 from .normalizer import normalize_nik, normalize_simple, split_birth, DATE_PATTERN
 from .spatial_parser import reconstruct, TextRow
+from .issuance import extract_issuance
 
 NON_KTP = re.compile(r"^(?:INVOICE|FAKTUR|PASPOR|PASSPORT|KARTU KELUARGA|SURAT IZIN MENGEMUDI|SURAT KETERANGAN|REKENING)(?:\s|$)", re.I)
 CRITICAL = {"INVALID_NIK_FORMAT", "AMBIGUOUS_NIK", "INVALID_DATE_FORMAT", "AMBIGUOUS_DATE",
@@ -60,7 +61,14 @@ class KTPParser:
             return
         if fallback:
             result.add_warning("BOUNDING_BOX_UNAVAILABLE")
-        candidates, warnings, fields = extract_candidates(rows, self.config.fuzzy_threshold)
+        issuance, consumed = extract_issuance(rows)
+        body = []
+        for row in rows:
+            remaining = [f for f in row.fragments if f.source not in consumed]
+            if remaining:
+                rebuilt = TextRow(remaining);rebuilt.assemble();body.append(rebuilt)
+        candidates, warnings, fields = extract_candidates(body, self.config.fuzzy_threshold)
+        candidates.update(issuance)
         result.document_type = classify(rows, fields, candidates)
         if result.document_type == "non_ktp":
             result.status = "unsupported_document"
@@ -84,6 +92,14 @@ class KTPParser:
                         observed_dates = [match[0] for match in DATE_PATTERN.finditer(candidate.value)]
                         if observed_dates:
                             result.field_candidates.setdefault("tanggal_lahir", []).extend(observed_dates)
+                elif key == "tanggal_penerbitan":
+                    _, issued_date, error = split_birth(candidate.value)
+                    if error:
+                        if key in self.config.enabled_fields:
+                            result.add_warning(error,key)
+                            result.field_candidates.setdefault(key,[]).append(candidate.value)
+                    else:
+                        expanded.setdefault(key,[]).append((issued_date,candidate))
                 elif key == "rt_rw":
                     parts = candidate.value.split("/")
                     if len(parts) == 2:

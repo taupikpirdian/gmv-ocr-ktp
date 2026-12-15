@@ -52,11 +52,11 @@ class ProgressConfig:
 class OutputConfig:
     save_structured_results: bool = False
     save_raw_ocr: bool = False
-    format: str = "jsonl"
+    format: str = "json"
     flush_interval_seconds: float = 1.
 
     def __post_init__(self) -> None:
-        if not isinstance(self.save_structured_results,bool) or self.save_raw_ocr is not False or self.format != "jsonl":
+        if not isinstance(self.save_structured_results,bool) or self.save_raw_ocr is not False or self.format not in {"json", "jsonl"}:
             raise ValueError("raw_ocr_export_is_not_supported")
         number(self.flush_interval_seconds,.05,60)
 

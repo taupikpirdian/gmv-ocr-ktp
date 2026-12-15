@@ -69,4 +69,6 @@ class TechnicalCSV:
 
     def write(self,row: dict) -> None:self.writer.writerow(row)
     def close(self) -> None:
-        if not self.stream.closed:self.stream.flush();self.stream.close()
+        if not self.stream.closed:
+            try:self.stream.flush()
+            finally:self.stream.close()

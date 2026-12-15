@@ -195,7 +195,7 @@ def batch_command(input: Path = typer.Option(...), workers: Optional[int] = type
                   output: Path = Path("output/batch"), config: Optional[Path] = None,
                   recursive: Optional[bool] = None, limit: int = typer.Option(100,min=1),
                   all_images: bool = typer.Option(False,"--all"), save_results: bool = False,
-                  dry_run: bool = False) -> None:
+                  dry_run: bool = False, output_format: Optional[str] = None) -> None:
     """Bounded local processing. P pause, R resume, Q stop in an interactive terminal."""
     try:
         from ktp_extractor.batch.configuration import BatchConfig
@@ -205,8 +205,14 @@ def batch_command(input: Path = typer.Option(...), workers: Optional[int] = type
         selected=BatchConfig.load(config)
         selected=replace(selected,workers=workers if workers is not None else selected.workers,
                          recursive=recursive if recursive is not None else selected.recursive,
-                         output=replace(selected.output,save_structured_results=save_results))
-        processor=BatchProcessor(selected,ExtractionConfig.load(config),ValidationRules.load(config))
+                         output=replace(selected.output,save_structured_results=save_results,
+                                        format=output_format if output_format is not None else selected.output.format))
+        extraction=ExtractionConfig.load(config)
+        explicit_fields = config is not None and 'enabled_fields' in json.loads(config.read_text()).get('extraction',{})
+        if save_results and selected.output.format=='json' and not explicit_fields:
+            from ktp_extractor.models.ktp_data import ALL_FIELDS
+            extraction=replace(extraction,enabled_fields=ALL_FIELDS)
+        processor=BatchProcessor(selected,extraction,ValidationRules.load(config))
         if dry_run:
             stats=processor.scanner(input,output,None if all_images else limit).count()
             console.print_json(json.dumps({"dry_run":True,**stats.safe_dict(),"configuration":__import__('dataclasses').asdict(selected),
@@ -216,7 +222,7 @@ def batch_command(input: Path = typer.Option(...), workers: Optional[int] = type
         task=progress.add_task("INITIALIZING",total=0)
         def update(snapshot,sample):
             memory=f" RAM {sample['system_memory_percent']}% CPU {sample['system_cpu_percent']}%" if sample else ""
-            description=(f"{snapshot.state} READY {snapshot.ready} REVIEW {snapshot.needs_review} FAILED {snapshot.failed} "
+            description=(f"{snapshot.state} EXTRACTED {snapshot.ready+snapshot.needs_review} READY {snapshot.ready} REVIEW {snapshot.needs_review} FAILED {snapshot.failed} "
                          f"UNSUPPORTED {snapshot.unsupported} CANCELLED {snapshot.cancelled} PENDING {snapshot.pending} "
                          f"ACTIVE {snapshot.active_workers} RETRY {snapshot.retry_attempts} "
                          f"speed {snapshot.images_per_second or 0:.2f}/s elapsed {snapshot.elapsed_seconds:.1f}s "
@@ -229,6 +235,7 @@ def batch_command(input: Path = typer.Option(...), workers: Optional[int] = type
             processor.progress_callback=refresh
             summary=processor.run(input,output,None if all_images else limit)
         console.print_json(json.dumps(summary))
+        console.print(f"Output run: {summary['run_id']}")
         if summary['status']=="FAILED":raise typer.Exit(1)
         if summary['status']=="CANCELLED":raise typer.Exit(130)
     except typer.Exit:raise

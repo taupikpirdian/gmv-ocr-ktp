@@ -1,0 +1,200 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "GMV KTP business output 1.0",
+  "type": "array",
+  "items": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "source_file",
+      "nik",
+      "name",
+      "birthplace",
+      "birthdate",
+      "gender",
+      "blood_type",
+      "address",
+      "rt",
+      "rw",
+      "village",
+      "district",
+      "city",
+      "province",
+      "religion",
+      "marital_status",
+      "occupation",
+      "citizenship",
+      "nationality_code",
+      "valid_until",
+      "is_lifetime",
+      "issued_in",
+      "issued_at"
+    ],
+    "properties": {
+      "source_file": {
+        "type": "string",
+        "minLength": 1
+      },
+      "nik": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "minLength": 1,
+        "pattern": "^[0-9]{16}$"
+      },
+      "name": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "minLength": 1
+      },
+      "birthplace": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "minLength": 1
+      },
+      "birthdate": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "minLength": 1,
+        "format": "date"
+      },
+      "gender": {
+        "enum": [
+          "MALE",
+          "FEMALE",
+          null
+        ]
+      },
+      "blood_type": {
+        "enum": [
+          "A",
+          "B",
+          "AB",
+          "O",
+          null
+        ]
+      },
+      "address": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "minLength": 1
+      },
+      "rt": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "minLength": 1
+      },
+      "rw": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "minLength": 1
+      },
+      "village": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "minLength": 1
+      },
+      "district": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "minLength": 1
+      },
+      "city": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "minLength": 1
+      },
+      "province": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "minLength": 1
+      },
+      "religion": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "minLength": 1
+      },
+      "marital_status": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "minLength": 1
+      },
+      "occupation": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "minLength": 1
+      },
+      "citizenship": {
+        "enum": [
+          "WNI",
+          "WNA",
+          null
+        ]
+      },
+      "nationality_code": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "minLength": 1,
+        "pattern": "^[A-Z]{2}$"
+      },
+      "valid_until": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "minLength": 1,
+        "format": "date"
+      },
+      "is_lifetime": {
+        "type": [
+          "boolean",
+          "null"
+        ]
+      },
+      "issued_in": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "minLength": 1
+      },
+      "issued_at": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "minLength": 1,
+        "format": "date"
+      }
+    }
+  }
+}

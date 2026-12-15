@@ -35,7 +35,8 @@ def codes(result):
 
 
 def test_complete(ocr):
-    result = parse(ocr, ExtractionConfig(enabled_fields=ALL_FIELDS))
+    legacy_fields = tuple(k for k in ALL_FIELDS if k not in {"tempat_penerbitan", "tanggal_penerbitan"})
+    result = parse(ocr, ExtractionConfig(enabled_fields=legacy_fields))
     assert result.status == "extracted", result.safe_summary()
     assert result.document_type == "ktp"
     assert result.data.nik == "0000000000000000"

@@ -9,6 +9,8 @@ from time import monotonic, sleep
 from uuid import uuid4
 import numpy as np
 from ktp_extractor.config import ExtractionConfig
+from ktp_extractor.models.ktp_data import ALL_FIELDS
+from ktp_extractor.exporters.json_array import JSONExportWriter
 from ktp_extractor.models.batch_result import BatchResult
 from ktp_extractor.utils.offline import install_offline_guard
 from ktp_extractor.utils.storage import write_private
@@ -27,7 +29,9 @@ from .worker_pool import WorkerPool
 class BatchProcessor:
     def __init__(self,config=None,extraction_config=None,validation_rules=None,control=None,
                  runtime_factory=WorkerRuntime,progress_callback=None):
-        self.config=config or BatchConfig();self.extraction=extraction_config or ExtractionConfig()
+        self.config=config or BatchConfig()
+        full_export = self.config.output.save_structured_results and self.config.output.format=='json'
+        self.extraction=extraction_config or (ExtractionConfig(enabled_fields=ALL_FIELDS) if full_export else ExtractionConfig())
         self.validation=validation_rules or ValidationRules();self.control=control or BatchControl()
         self.runtime_factory=runtime_factory;self.progress_callback=progress_callback
         self.digests={}
@@ -56,7 +60,10 @@ class BatchProcessor:
             write_private(directory/'run_config.json',json.dumps({'batch':asdict(cfg),'extraction':asdict(self.extraction),
                 'validation':asdict(self.validation),'limit':limit,'warmup':warmup},indent=2))
             tracker=ProgressTracker(total);tracker.started_at=started
-            writer=JSONLResultWriter(directory/'results.jsonl',cfg.output.flush_interval_seconds) if cfg.output.save_structured_results else SummaryOnlyWriter()
+            writer = SummaryOnlyWriter()
+            if cfg.output.save_structured_results:
+                writer = (JSONExportWriter(directory,cfg.output.flush_interval_seconds) if cfg.output.format=='json' else
+                          JSONLResultWriter(directory/'results.jsonl',cfg.output.flush_interval_seconds))
             details=TechnicalCSV(directory/'processing_metrics.csv',list(BatchResult(0,'',0,'',None).safe_dict())+['ocr_ms','parser_ms','validation_ms'])
             resource_fields=['elapsed_seconds','total_memory_bytes','available_memory_bytes','system_memory_percent','system_cpu_percent',
                 'coordinator_rss_bytes','child_rss_bytes','application_rss_bytes','child_processes_observable','active_workers',
@@ -69,7 +76,11 @@ class BatchProcessor:
             latency=[];latency_count=0;latency_sum=0.;rng=random.Random(0);last_update=0.;state='INITIALIZING';writer_broken=False
             def accept(result):
                 nonlocal fatal,writer_broken,latency_count,latency_sum
+                source_job = tracker.live.get(result.sequence)
                 if not tracker.finish(result):return
+                if cfg.output.save_structured_results and source_job is not None:
+                    result.source_file = source_job.source_path.name
+                    result.relative_path = source_job.source_path.relative_to(scanner.root).as_posix()
                 if result.error_code:errors[result.error_code]+=1
                 if collect_digest:self.digests[result.document_id]=result.semantic_digest
                 if result.duration_ms is not None and result.job_status!='CANCELLED':
@@ -159,6 +170,12 @@ class BatchProcessor:
                     'resume_requests':self.control.resume_requests},'queue':{'peak_live_jobs':tracker.peak_live,'maximum_live_jobs':cfg.queue_size+cfg.workers},
                 'storage':{'structured_results_enabled':cfg.output.save_structured_results,'records_written':writer.written},
                 'workers_restarted':pool.restarts,'forced_terminations':pool.forced_terminations,'duplicate_results_ignored':tracker.duplicates}
+            if isinstance(writer,JSONExportWriter):
+                try:
+                    summary['export'] = writer.finalize(summary,started)
+                except (OSError,ValueError):
+                    summary['status']='FAILED';summary['error_code']='EXPORT_FINALIZATION_ERROR'
+                    fatal='EXPORT_FINALIZATION_ERROR'
             if fatal:errors[fatal]+=1
             from .reporter import report_batch
             report_batch(directory,summary,errors)

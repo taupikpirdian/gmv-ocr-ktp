@@ -24,6 +24,9 @@ class KTPData:
     kewarganegaraan: str | None = None
     berlaku_hingga: str | None = None
 
+    tempat_penerbitan: str | None = None
+    tanggal_penerbitan: date | str | None = None
+
     def to_dict(self, enabled_fields: tuple[str, ...]) -> dict:
         return {name: (value.isoformat() if isinstance(value, date) else value)
                 for name in enabled_fields for value in [getattr(self, name)]}
@@ -31,4 +34,4 @@ class KTPData:
 
 ALL_FIELDS = tuple(f.name for f in fields(KTPData))
 DEFAULT_FIELDS = tuple(name for name in ALL_FIELDS if name not in
-                       {"golongan_darah", "agama", "status_perkawinan", "berlaku_hingga"})
+                       {"golongan_darah", "agama", "status_perkawinan", "berlaku_hingga", "tempat_penerbitan", "tanggal_penerbitan"})

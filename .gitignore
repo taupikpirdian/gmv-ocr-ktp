@@ -4,6 +4,7 @@ __pycache__/
 .pytest_cache/
 data/samples/
 data/ground_truth/
+input/
 output/
 /models/
 *.sqlite

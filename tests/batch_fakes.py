@@ -30,3 +30,13 @@ class FakeRuntime:
 
 class BadInit(FakeRuntime):
     def initialize(self):raise RuntimeError('SENSITIVE PATH')
+
+
+class ExportRuntime(FakeRuntime):
+    def execute(self,job):
+        result=super().execute(job)
+        if result.job_status=='COMPLETED':
+            result.structured={'document_type':'non_ktp' if result.validation_status=='UNSUPPORTED' else 'ktp',
+                'data':{'nik':'0000000000000000','nama_lengkap':'NAMA FIKTIF','kewarganegaraan':'WNI'},
+                'field_results':{},'warnings':[]}
+        return result

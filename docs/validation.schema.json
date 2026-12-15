@@ -221,6 +221,19 @@
             "boolean",
             "null"
           ]
+        },
+        "tempat_penerbitan": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "tanggal_penerbitan": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "date"
         }
       }
     },
@@ -245,7 +258,9 @@
           "status_perkawinan",
           "pekerjaan",
           "kewarganegaraan",
-          "berlaku_hingga"
+          "berlaku_hingga",
+          "tempat_penerbitan",
+          "tanggal_penerbitan"
         ]
       },
       "additionalProperties": {
@@ -276,7 +291,9 @@
           "status_perkawinan",
           "pekerjaan",
           "kewarganegaraan",
-          "berlaku_hingga"
+          "berlaku_hingga",
+          "tempat_penerbitan",
+          "tanggal_penerbitan"
         ]
       },
       "additionalProperties": {
@@ -307,7 +324,9 @@
           "status_perkawinan",
           "pekerjaan",
           "kewarganegaraan",
-          "berlaku_hingga"
+          "berlaku_hingga",
+          "tempat_penerbitan",
+          "tanggal_penerbitan"
         ]
       },
       "additionalProperties": {
@@ -339,7 +358,9 @@
           "status_perkawinan",
           "pekerjaan",
           "kewarganegaraan",
-          "berlaku_hingga"
+          "berlaku_hingga",
+          "tempat_penerbitan",
+          "tanggal_penerbitan"
         ]
       },
       "uniqueItems": true
@@ -391,7 +412,9 @@
               "status_perkawinan",
               "pekerjaan",
               "kewarganegaraan",
-              "berlaku_hingga"
+              "berlaku_hingga",
+              "tempat_penerbitan",
+              "tanggal_penerbitan"
             ]
           }
         }
@@ -425,7 +448,9 @@
           "status_perkawinan",
           "pekerjaan",
           "kewarganegaraan",
-          "berlaku_hingga"
+          "berlaku_hingga",
+          "tempat_penerbitan",
+          "tanggal_penerbitan"
         ]
       },
       "additionalProperties": {
@@ -484,7 +509,9 @@
           "status_perkawinan",
           "pekerjaan",
           "kewarganegaraan",
-          "berlaku_hingga"
+          "berlaku_hingga",
+          "tempat_penerbitan",
+          "tanggal_penerbitan"
         ]
       },
       "additionalProperties": {
@@ -535,7 +562,9 @@
           "status_perkawinan",
           "pekerjaan",
           "kewarganegaraan",
-          "berlaku_hingga"
+          "berlaku_hingga",
+          "tempat_penerbitan",
+          "tanggal_penerbitan"
         ]
       },
       "additionalProperties": {
@@ -636,7 +665,6 @@
                     "null"
                   ],
                   "enum": [
-                    null,
                     "nik",
                     "nama_lengkap",
                     "tempat_lahir",
@@ -654,7 +682,9 @@
                     "status_perkawinan",
                     "pekerjaan",
                     "kewarganegaraan",
-                    "berlaku_hingga"
+                    "berlaku_hingga",
+                    "tempat_penerbitan",
+                    "tanggal_penerbitan"
                   ]
                 },
                 "severity": {
@@ -772,7 +802,6 @@
               "null"
             ],
             "enum": [
-              null,
               "nik",
               "nama_lengkap",
               "tempat_lahir",
@@ -790,7 +819,9 @@
               "status_perkawinan",
               "pekerjaan",
               "kewarganegaraan",
-              "berlaku_hingga"
+              "berlaku_hingga",
+              "tempat_penerbitan",
+              "tanggal_penerbitan"
             ]
           },
           "severity": {

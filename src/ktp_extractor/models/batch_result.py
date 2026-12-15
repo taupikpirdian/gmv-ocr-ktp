@@ -15,6 +15,9 @@ class BatchResult:
     structured: dict | None = field(default=None,repr=False)
     semantic_digest: str | None = field(default=None,repr=False)
 
+    source_file: str | None = field(default=None, repr=False)
+    relative_path: str | None = field(default=None, repr=False)
+
     @property
     def job_id(self) -> str:
         return f"job_{self.sequence:08d}"

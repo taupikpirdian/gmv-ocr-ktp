@@ -103,3 +103,13 @@ RUN_OCR_INTEGRATION=1 sandbox-exec -p '(version 1)(allow default)(deny network*)
 Parent dan worker memasang Python socket audit guard. Native network diblokir pada integration/benchmark melalui OS sandbox; Python guard sendiri tidak menyandbox seluruh API native. Semua gambar/fixtures pengujian fiktif. Dataset/output/env tetap Git-ignored. Input permission tidak diubah otomatis; operator membatasi directory input700 dan file600, memakai FileVault/local encrypted disk serta menghindari cloud-sync. Tidak ada external lookup/API, biometrik, face recognition atau raw identity log.
 
 Tahap4 (persistent storage/recovery) memerlukan persetujuan terpisah. Production50K juga menunggu representatif accuracy acceptance dan threshold calibration; READY tidak menghilangkan kebutuhan tersebut.
+
+## Perubahan Tahap 3.1 — output aktif
+
+Default `--save-results` sekarang menghasilkan JSON Array bisnis melalui mapper terpisah: `results.json`, `failed.json`, `summary.json`. Seluruh key selalu tersedia, field disabled/ambigu menjadi null. JSONL internal lama masih dapat dipilih dengan `--output-format jsonl`; default tanpa --save-results tetap summary-only.
+
+JSON Array ditulis incremental ke temporary file600, ditutup tanpa trailing comma, fsync, lalu atomic rename dalam private unique run directory. Pembatalan graceful memakai results.partial.json/failed.partial.json. Tidak ada persistent crash recovery. Hasil paralel mengikuti urutan completion, bukan janji urutan scanner; manifest.csv menyimpan zero-based output_index dan relative path agar duplikasi basename dapat ditelusuri.
+
+Nama file asli hanya masuk output bisnis/failed dan protected manifest ketika operator memakai --save-results. Tidak dimasukkan application log/terminal/report agregat. technical_results.jsonl memakai writer internal existing untuk original extraction/validation, tanpa raw OCR; manifest menambahkan export issue/review marker. summary.json memakai disposition ekspor (unknown document masuk failed; field suppressed dapat menambah review), sedangkan batch_summary tetap mempertahankan counts validation pipeline. Keduanya diberi konteks terpisah.
+
+Default batch JSON mengaktifkan seluruh20field internal; konfigurasi enabled_fields eksplisit dihormati. Ditambahkan tempat_penerbitan/tanggal_penerbitan berdasarkan footer geometry relatif. Detail schema, actual native verification1/10/100 dan writer50K: [PHASE_3_1_REPORT.md](PHASE_3_1_REPORT.md). Panduan instalasi/setup/running terbaru: [README.md](../README.md).
