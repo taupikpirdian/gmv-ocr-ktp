@@ -96,8 +96,8 @@ class ValidationRules:
         data = json.loads(path.read_text())
         if not isinstance(data, dict):
             raise ValueError("invalid_configuration")
-        if set(data) & {"ocr", "extraction", "preprocessing", "validation"}:
-            if set(data)-{"ocr", "extraction", "preprocessing", "validation"}:
+        if set(data) & {"ocr", "extraction", "preprocessing", "validation", "batch"}:
+            if set(data)-{"ocr", "extraction", "preprocessing", "validation", "batch"}:
                 raise ValueError("invalid_configuration")
             return cls.from_dict(data.get("validation", {}))
         return cls.from_dict(data)

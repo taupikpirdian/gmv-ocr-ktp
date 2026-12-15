@@ -15,7 +15,7 @@ WARNING_CODES = frozenset({
 
 
 def anonymous_id(value: str) -> str:
-    if re.fullmatch(r"image_[a-f0-9]{12}|image_[0-9]{4}|sample_[0-9]{3,6}|synthetic_[0-9]{3,6}", value):
+    if re.fullmatch(r"image_[a-f0-9]{12}|image_[0-9]{4}|sample_[0-9]{3,6}|synthetic_[0-9]{3,6}|doc_[a-f0-9]{24}", value):
         return value
     return "image_" + hashlib.sha256(value.encode()).hexdigest()[:12]
 
@@ -51,6 +51,7 @@ class ExtractionResult:
     warnings: list[ExtractionWarning] = field(default_factory=list)
     timing: dict[str, float] = field(default_factory=dict)
     field_candidates: dict[str, list] = field(default_factory=dict)
+    processing_error_code: str | None = None
 
     def add_warning(self, code: str, name: str | None = None) -> None:
         warning = ExtractionWarning(code, name)
@@ -67,6 +68,7 @@ class ExtractionResult:
                 "field_sources": {k: self.field_sources.get(k, []) for k in self.enabled_fields},
                 "missing_fields": self.missing_fields, "warnings": [w.to_dict() for w in self.warnings],
                 "timing": self.timing,
+                **({"processing_error_code": self.processing_error_code} if self.processing_error_code else {}),
                 **({"field_candidates": {k: [v.isoformat() if isinstance(v, date) else v for v in values]
                                             for k, values in self.field_candidates.items() if k in self.enabled_fields}}
                    if self.field_candidates else {})}
@@ -125,4 +127,9 @@ class ExtractionResult:
                    profile=payload.get("profile", "unknown"), language=payload.get("language"),
                    status=status, ocr_status=ocr_status, data=KTPData(**deepcopy(data)),
                    enabled_fields=tuple(data), warnings=warnings, timing=deepcopy(timing),
-                   missing_fields=[k for k in data if data[k] is None], **maps)
+                   missing_fields=[k for k in data if data[k] is None], **maps,
+                   processing_error_code=payload.get("processing_error_code") if payload.get("processing_error_code") in {
+                       "image_not_found","unsupported_image_format","corrupt_image","temporary_image_read_error",
+                       "image_read_error","temporary_ocr_error","memory_error","dependency_unavailable_or_incompatible",
+                       "vision_recognition_failed","apple_vision_unavailable","recognition_languages_unavailable",
+                       "recognition_language_unsupported","ocr_operation_failed"} else None)

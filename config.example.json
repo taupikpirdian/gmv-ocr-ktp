@@ -76,5 +76,33 @@
     "critical_warning_codes": [
       "AMBIGUOUS_LABEL"
     ]
+  },
+  "batch": {
+    "workers": 1,
+    "max_workers": 8,
+    "recursive": true,
+    "queue_size": 32,
+    "retry": {
+      "enabled": true,
+      "max_attempts": 2,
+      "delay_seconds": 0.25
+    },
+    "resource": {
+      "monitoring_interval_seconds": 2,
+      "memory_warning_percent": 75,
+      "memory_pause_percent": 85,
+      "memory_resume_percent": 70,
+      "minimum_free_disk_mb": 256,
+      "maximum_pause_seconds": 300
+    },
+    "progress": {
+      "update_interval_seconds": 1
+    },
+    "output": {
+      "save_structured_results": false,
+      "save_raw_ocr": false,
+      "format": "jsonl",
+      "flush_interval_seconds": 1
+    }
   }
 }

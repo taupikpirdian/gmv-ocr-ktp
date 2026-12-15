@@ -2,6 +2,7 @@ from dataclasses import dataclass, asdict
 from pathlib import Path
 from time import perf_counter
 import cv2
+import errno
 import numpy as np
 from PIL import Image, ImageOps, ImageEnhance, UnidentifiedImageError
 
@@ -34,7 +35,13 @@ def load_image(path: Path) -> tuple[Image.Image, int, float]:
             source.load()
             image = source.copy()
             orientation = source.getexif().get(274, 1)
-    except (UnidentifiedImageError, OSError, Image.DecompressionBombError) as exc:
+    except (UnidentifiedImageError, Image.DecompressionBombError) as exc:
+        raise ImageInputError("corrupt_image") from exc
+    except OSError as exc:
+        if exc.errno in {errno.EAGAIN,errno.EINTR,errno.EBUSY,errno.EMFILE,errno.ENFILE,errno.ETIMEDOUT}:
+            raise ImageInputError("temporary_image_read_error") from exc
+        if exc.errno == errno.ENOENT:
+            raise ImageInputError("image_not_found") from exc
         raise ImageInputError("corrupt_image") from exc
     return image, orientation, (perf_counter()-start)*1000
 

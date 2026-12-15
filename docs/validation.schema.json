@@ -898,6 +898,10 @@
         "type": "number",
         "minimum": 0
       }
+    },
+    "processing_error_code": {
+      "type": "string",
+      "description": "Optional safe technical extraction failure code; contains no identity values."
     }
   }
 }

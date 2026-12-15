@@ -91,3 +91,20 @@ Enam report agregat: validation_summary.json, validation_summary.csv, field_vali
 Batasan penting: confidence tinggi tidak menjamin data benar. Pada fixture native masih ada alamat salah yang memenuhi format dan lolos READY pada ketiga threshold. Tidak ada threshold produksi yang dipilih dari sampel sintetis. Kalibrasi dan production acceptance dengan data sah, serta holdout bila memungkinkan, wajib dilakukan sebelum batch 50.000.
 
 Arsitektur, denominator evaluasi, warning/severity dan batasan: [DATA_VALIDATION.md](docs/DATA_VALIDATION.md). Schema augmented output: [validation.schema.json](docs/validation.schema.json). Hasil aktual/checklist: [PHASE_2_REPORT.md](docs/PHASE_2_REPORT.md). Laporan Tahap 0–1 dipertahankan sebagai historis. Pekerjaan berhenti pada Tahap 2.
+
+## Tahap 3: batch lokal dengan antrean terbatas
+
+Pipeline existing Apple Vision Accurate/id-ID → parser → validation dipakai ulang. Default satu worker dan limit100; paralel menggunakan `spawn`, maksimum8. Tidak ada dependency baru atau Paddle untuk runtime.
+
+```sh
+.venv-vision/bin/python -m ktp_extractor.cli batch --input data/samples --workers 1 --limit 100
+.venv-vision/bin/python -m ktp_extractor.cli batch --input data/samples --workers 4 --limit 100 --save-results --output output/batch
+.venv-vision/bin/python -m ktp_extractor.cli batch --input data/samples --recursive --dry-run
+.venv-vision/bin/python -m ktp_extractor.cli benchmark-batch --input data/samples --workers 1,2,4,8 --limit 100 --repeat 3
+```
+
+`--save-results` adalah persetujuan eksplisit menyimpan structured personal data ke JSONL lokal. Default hanya technical metrics dan agregat tanpa nilai identitas/raw OCR/path sumber. Output run unik, file600/directory700, tanpa overwrite. P/R/Q pada TTY atau Ctrl+C untuk pause/resume/stop aman dalam sesi aktif; belum ada resume lintas sesi. Memory guard memakai hysteresis dan membiarkan in-flight selesai. Retry hanya error teknis transient, bukan hasil NEEDS_REVIEW/invalid/low-confidence.
+
+Konfigurasi terpusat pada section `batch` di `config.example.json`; CLI `--workers`, `--recursive/--no-recursive`, `--config` tersedia. Pemrosesan tanpa limit perlu `--all` eksplisit; jangan jalankan50K sebelum calibration, representative acceptance, persistent recovery dan persetujuan pengguna. Input harus immutable sepanjang run dan berada pada penyimpanan lokal terenkripsi non-cloud-sync.
+
+Arsitektur, denominator, benchmark, caveat RSS dan keamanan: [BATCH_PROCESSING.md](docs/BATCH_PROCESSING.md). Hasil aktual dan readiness: [PHASE_3_REPORT.md](docs/PHASE_3_REPORT.md). Laporan Tahap0–2 tetap historis; pembatasan scope pada laporan tersebut berlaku saat masing-masing tahap diselesaikan.

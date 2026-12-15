@@ -190,6 +190,72 @@ def evaluate_validation(input: Path = typer.Option(...), ground_truth: Optional[
         raise typer.Exit(1)
 
 
+@app.command(name="batch")
+def batch_command(input: Path = typer.Option(...), workers: Optional[int] = typer.Option(None,min=1,max=8),
+                  output: Path = Path("output/batch"), config: Optional[Path] = None,
+                  recursive: Optional[bool] = None, limit: int = typer.Option(100,min=1),
+                  all_images: bool = typer.Option(False,"--all"), save_results: bool = False,
+                  dry_run: bool = False) -> None:
+    """Bounded local processing. P pause, R resume, Q stop in an interactive terminal."""
+    try:
+        from ktp_extractor.batch.configuration import BatchConfig
+        from ktp_extractor.batch.processor import BatchProcessor
+        from rich.live import Live
+        from rich.progress import Progress, BarColumn, TextColumn
+        selected=BatchConfig.load(config)
+        selected=replace(selected,workers=workers if workers is not None else selected.workers,
+                         recursive=recursive if recursive is not None else selected.recursive,
+                         output=replace(selected.output,save_structured_results=save_results))
+        processor=BatchProcessor(selected,ExtractionConfig.load(config),ValidationRules.load(config))
+        if dry_run:
+            stats=processor.scanner(input,output,None if all_images else limit).count()
+            console.print_json(json.dumps({"dry_run":True,**stats.safe_dict(),"configuration":__import__('dataclasses').asdict(selected),
+                                           "estimated_duration_seconds":None}))
+            return
+        progress=Progress(TextColumn("{task.description}"),BarColumn(),TextColumn("{task.completed}/{task.total}"),console=console)
+        task=progress.add_task("INITIALIZING",total=0)
+        def update(snapshot,sample):
+            memory=f" RAM {sample['system_memory_percent']}% CPU {sample['system_cpu_percent']}%" if sample else ""
+            description=(f"{snapshot.state} READY {snapshot.ready} REVIEW {snapshot.needs_review} FAILED {snapshot.failed} "
+                         f"UNSUPPORTED {snapshot.unsupported} CANCELLED {snapshot.cancelled} PENDING {snapshot.pending} "
+                         f"ACTIVE {snapshot.active_workers} RETRY {snapshot.retry_attempts} "
+                         f"speed {snapshot.images_per_second or 0:.2f}/s elapsed {snapshot.elapsed_seconds:.1f}s "
+                         f"ETA {round(snapshot.estimated_remaining_seconds,1) if snapshot.estimated_remaining_seconds is not None else 'N/A'}{memory}")
+            progress.update(task,total=snapshot.discovered,completed=snapshot.processed+snapshot.cancelled,description=description)
+        processor.progress_callback=update
+        with Live(progress,console=console,auto_refresh=False) as live:
+            original=processor.progress_callback
+            def refresh(snapshot,sample):original(snapshot,sample);live.refresh()
+            processor.progress_callback=refresh
+            summary=processor.run(input,output,None if all_images else limit)
+        console.print_json(json.dumps(summary))
+        if summary['status']=="FAILED":raise typer.Exit(1)
+        if summary['status']=="CANCELLED":raise typer.Exit(130)
+    except typer.Exit:raise
+    except Exception:
+        console.print("BATCH_COMMAND_ERROR")
+        raise typer.Exit(1)
+
+
+@app.command(name="benchmark-batch")
+def benchmark_batch_command(input: Path = typer.Option(...), workers: str = "1,2,4,8",
+                            limit: int = typer.Option(100,min=1,max=1000),
+                            repeat: int = typer.Option(3,min=1,max=10),
+                            output: Path = Path("output/benchmark/batch"),config: Optional[Path] = None) -> None:
+    """Run worker configurations separately, with a per-worker warm-up."""
+    try:
+        from ktp_extractor.batch.benchmark import benchmark_workers
+        from ktp_extractor.batch.configuration import BatchConfig
+        result=benchmark_workers(input,output,tuple(int(x) for x in workers.split(',')),limit,repeat,
+                                 BatchConfig.load(config),ExtractionConfig.load(config),ValidationRules.load(config))
+        console.print_json(json.dumps({"comparison":result['comparison']}))
+        if any(not row['all_runs_completed'] for row in result['comparison']):raise typer.Exit(1)
+    except typer.Exit:raise
+    except Exception:
+        console.print("BATCH_BENCHMARK_ERROR")
+        raise typer.Exit(1)
+
+
 if __name__ == "__main__":
     os.umask(0o077)
     app()

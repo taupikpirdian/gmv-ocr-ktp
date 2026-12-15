@@ -63,8 +63,11 @@ class ExtractionConfig:
         if path is None:
             return cls()
         data = json.loads(path.read_text())
-        if not isinstance(data, dict) or set(data)-{"ocr", "extraction", "preprocessing", "validation"}:
+        if not isinstance(data, dict) or set(data)-{"ocr", "extraction", "preprocessing", "validation", "batch"}:
             raise ValueError("invalid_configuration")
+        if "batch" in data:
+            from ktp_extractor.batch.configuration import BatchConfig
+            BatchConfig.from_dict(data["batch"])
         if "validation" in data:
             from ktp_extractor.validators.validation_rules import ValidationRules
             ValidationRules.from_dict(data["validation"])

@@ -394,6 +394,10 @@
           ]
         }
       }
+    },
+    "processing_error_code": {
+      "type": "string",
+      "description": "Optional safe technical failure code; contains no identity values."
     }
   }
 }

@@ -13,7 +13,7 @@ from ktp_extractor.engines.base import BaseOCREngine, create_engine
 from ktp_extractor.models.extraction_result import ExtractionResult
 from ktp_extractor.parsers.ktp_parser import KTPParser
 from ktp_extractor.processors.image_processor import load_image, preprocess
-from ktp_extractor.utils.logger import quiet_native
+from ktp_extractor.utils.logger import quiet_native, error_code
 from ktp_extractor.utils.offline import install_offline_guard
 
 
@@ -53,7 +53,8 @@ class ExtractionPipeline:
             ocr.processing_time_ms = timing["ocr_ms"]
             result = self.parser.parse(ocr)
             timing["parser_ms"] = result.timing["parser_ms"]
-        except Exception:
+        except Exception as exc:
+            result.processing_error_code = error_code(exc)
             result.add_warning(stage)
             result.ocr_status = "failed" if stage != "PARSER_ERROR" else "success"
         finally:

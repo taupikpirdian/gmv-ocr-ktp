@@ -15,3 +15,9 @@ benchmark:
 	$(PY) -m ktp_extractor.legacy_cli benchmark --engine all --input data/samples --limit 100
 download-models:
 	$(PY) scripts/download_models.py
+
+# Bounded development commands: no unbounded customer processing.
+batch:
+	$(PY) -m ktp_extractor.cli batch --input data/samples --workers 1 --limit 100
+benchmark-batch:
+	$(PY) -m ktp_extractor.cli benchmark-batch --input data/samples --workers 1,2,4,8 --limit 100 --repeat 3
