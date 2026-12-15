@@ -4,10 +4,13 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "ktp-batch-extractor"
-version = "0.1.0"
-description = "Local OCR proof of concept and benchmark for Indonesian identity cards"
+version = "0.2.0"
+description = "Offline Apple Vision structured KTP extraction"
 requires-python = ">=3.11,<3.12"
 dynamic = ["dependencies"]
+[project.optional-dependencies]
+legacy-benchmark = ["paddlepaddle==3.2.2", "paddleocr==3.3.2", "paddlex==3.3.13"]
+
 [project.scripts]
 ktp-extractor = "ktp_extractor.cli:app"
 [tool.setuptools.dynamic]
@@ -16,4 +19,4 @@ dependencies = {file = "requirements.txt"}
 where = ["src"]
 [tool.pytest.ini_options]
 pythonpath = ["src"]
-markers = ["integration: requires native OCR dependencies and models"]
+markers = ["integration: requires native Apple Vision on macOS", "legacy: optional Phase 0 engine integration"]

@@ -1,105 +1,132 @@
+"""Apple Vision-only extraction CLI. Historical benchmark lives in legacy_cli."""
+from dataclasses import replace
 import json
 import os
 from pathlib import Path
 from typing import Optional
 import typer
 from rich.console import Console
-from ktp_extractor.config import OCRConfig, PROFILES
-from ktp_extractor.engines.base import create_engine
-from ktp_extractor.processors.image_processor import PreprocessConfig
+from ktp_extractor.config import ExtractionConfig
+from ktp_extractor.models.extraction_result import ExtractionResult
+from ktp_extractor.models.ocr_result import OCRResult
+from ktp_extractor.parsers.ktp_parser import KTPParser
+from ktp_extractor.pipeline import ExtractionPipeline
 from ktp_extractor.utils.hardware import detect
-from ktp_extractor.utils.logger import quiet_native, error_code
-from ktp_extractor.benchmark.runner import isolated_scenario
-from ktp_extractor.benchmark.evaluator import load_truth
-from ktp_extractor.benchmark.reporter import report, private_directory, write_json
+from ktp_extractor.utils.logger import quiet_native
+from ktp_extractor.utils.storage import write_structured, validate_output_name
 
 app = typer.Typer(no_args_is_help=True, pretty_exceptions_enable=False)
 console = Console()
 
+
+def options(path: Path | None, language_correction: bool | None, fields: str | None) -> ExtractionConfig:
+    config = ExtractionConfig.load(path)
+    if language_correction is not None:
+        config = replace(config, language_correction=language_correction)
+    if fields is not None:
+        config = replace(config, enabled_fields=tuple(k.strip() for k in fields.split(",")))
+    return config
+
+
+def output_preflight(output: Path | None, overwrite: bool, source: Path | None = None) -> None:
+    if output:
+        validate_output_name(output)
+        if source is not None and (output.resolve() == source.resolve() or
+                                   (output.exists() and source.exists() and output.samefile(source))):
+            raise ValueError("output_cannot_replace_input")
+        if (output.exists() or output.is_symlink()) and not overwrite:
+            raise FileExistsError("output_exists")
+
+
+def finish(result: ExtractionResult, output: Path | None, overwrite: bool) -> None:
+    if output:
+        write_structured(output, result, overwrite)
+    console.print_json(json.dumps(result.safe_summary()))
+    if result.status == "failed":
+        raise typer.Exit(1)
+
+
 @app.command()
-def doctor(models: Path = Path("models")):
-    with quiet_native():
-        environment = detect(models)
-    console.print_json(json.dumps(environment))
-
-
-def validate(engine, profile):
-    if engine not in PROFILES or profile not in PROFILES[engine]:
-        raise typer.BadParameter("Choose paddleocr/mobile|server or apple-vision/fast|accurate")
-
-
-def config_for(profile, models, doc_orientation, unwarping, text_orientation, language_correction):
-    return OCRConfig(profile, models, doc_orientation, unwarping, text_orientation, language_correction)
-
-@app.command()
-def scan(engine: str = typer.Option(...), image: Path = typer.Option(...),
-         profile: str = "mobile", models: Path = Path("models"),
-         output: Optional[Path] = None, include_text: bool = False,
-         doc_orientation: bool = False, unwarping: bool = False, text_orientation: bool = False,
-         language_correction: bool = False):
-    """Scan locally. Raw text is saved only with --include-text --output PATH."""
-    validate(engine, profile)
-    if include_text and output is None:
-        raise typer.BadParameter("--include-text requires --output; raw text is never printed")
+def doctor() -> None:
     try:
-        selected = create_engine(engine, config_for(profile, models, doc_orientation, unwarping, text_orientation, language_correction))
         with quiet_native():
-            result = selected.recognize(image)
-        safe = {"engine": engine, "profile": profile, "success": result.success,
-                "line_count": len(result.lines), "processing_time_ms": result.processing_time_ms,
-                "error": result.error}
-        if output:
-            private_directory(output.parent)
-            write_json(output, result.to_dict() if include_text else safe)
-        console.print_json(json.dumps(safe))
-        if not result.success:
+            environment = detect()
+        console.print_json(json.dumps(environment))
+        if not environment["native_arm64"] or not environment["required_language_available"]:
             raise typer.Exit(1)
     except typer.Exit:
         raise
-    except Exception as exc:
-        console.print(f"Scan failed: {error_code(exc)}")
+    except Exception:
+        console.print("DOCTOR_ERROR")
         raise typer.Exit(1)
 
+
 @app.command()
-def benchmark(engine: str = "all", input: Path = Path("data/samples"),
-              ground_truth: Optional[Path] = None, limit: int = typer.Option(100, min=1, max=100),
-              repeats: int = typer.Option(3, min=1), warmup: int = typer.Option(1, min=1),
-              output: Path = Path("output/benchmark"), models: Path = Path("models"),
-              resize: Optional[int] = typer.Option(None, min=16), grayscale: bool = False,
-              contrast: float = typer.Option(1., min=.1, max=5.), orientation: bool = True,
-              denoise: bool = False, sharpen: bool = False,
-              doc_orientation: bool = False, unwarping: bool = False, text_orientation: bool = False,
-              language_correction: bool = False):
-    """One-worker benchmark, at most 100 authorized samples. No raw OCR is retained."""
-    if engine != "all" and engine not in PROFILES:
-        raise typer.BadParameter("Unknown engine")
-    if not input.is_dir():
-        raise typer.BadParameter("Input directory unavailable")
-    paths = sorted((p for p in input.iterdir() if p.is_file() and p.suffix.lower() in {".jpg", ".jpeg", ".png"}), key=lambda p:p.name)[:limit]
-    if not paths:
-        console.print("No supported images; benchmark was not run.")
-        raise typer.Exit(1)
+def extract(image: Path = typer.Option(...), output: Optional[Path] = None,
+            config: Optional[Path] = None, language_correction: Optional[bool] = None,
+            fields: Optional[str] = None, overwrite: bool = False) -> None:
+    """Extract once using offline Apple Vision Accurate / id-ID. No values printed."""
     try:
-        truth = load_truth(ground_truth)
-    except Exception:
-        raise typer.BadParameter("Invalid ground truth; expected unique filename entries in a JSON array")
-    preprocessing = PreprocessConfig(resize, grayscale, contrast, orientation, denoise, sharpen)
-    summaries, performance, accuracy = [], [], []
-    with quiet_native():
-        environment = detect(models)
-    for name in PROFILES if engine == "all" else [engine]:
-        for profile in PROFILES[name]:
-            config = config_for(profile, models, doc_orientation, unwarping, text_orientation, language_correction)
-            summary, rows, evaluated = isolated_scenario(name, config, paths, preprocessing, truth, repeats, warmup)
-            summaries.append(summary)
-            performance.extend(rows)
-            accuracy.extend(evaluated)
-    environment["benchmark"] = {"dataset_images": len(paths), "annotated_images": sum(p.name in truth for p in paths),
-                                "order": "filename ascending", "dataset_kind": "user supplied; verify provenance"}
-    report(output, summaries, performance, accuracy, environment)
-    console.print("Reports generated. See benchmark_report.md; no raw OCR text retained.")
-    if any(s["failed_images"] or s["initialization_error"] for s in summaries):
+        output_preflight(output, overwrite, image)
+        selected = options(config, language_correction, fields)
+        result = ExtractionPipeline(selected).extract(image)
+        finish(result, output, overwrite)
+    except typer.Exit:
+        raise
+    except FileExistsError:
+        console.print("OUTPUT_EXISTS: use --overwrite to replace explicitly")
         raise typer.Exit(1)
+    except Exception:
+        console.print("EXTRACTION_COMMAND_ERROR")
+        raise typer.Exit(1)
+
+
+@app.command(name="parse")
+def parse_command(input: Path = typer.Option(...), output: Optional[Path] = None,
+                  config: Optional[Path] = None, fields: Optional[str] = None,
+                  overwrite: bool = False) -> None:
+    """Parse a local standardized OCRResult; does not invoke OCR."""
+    try:
+        output_preflight(output, overwrite, input)
+        selected = options(config, None, fields)
+        data = json.loads(input.read_text())
+        ocr = OCRResult.from_dict(data)
+        # User-supplied IDs may contain personal data; do not trust them in terminal/output.
+        from uuid import uuid4
+        ocr.image_id = "image_"+uuid4().hex[:12]
+        finish(KTPParser(selected).parse(ocr), output, overwrite)
+    except typer.Exit:
+        raise
+    except FileExistsError:
+        console.print("OUTPUT_EXISTS: use --overwrite to replace explicitly")
+        raise typer.Exit(1)
+    except Exception:
+        console.print("PARSER_INPUT_ERROR")
+        raise typer.Exit(1)
+
+
+@app.command(name="evaluate-parser")
+def evaluate_parser(input: Path = typer.Option(...), ground_truth: Optional[Path] = None,
+                    output: Path = Path("output/evaluation"), config: Optional[Path] = None,
+                    limit: int = typer.Option(100, min=1, max=100), overwrite: bool = False) -> None:
+    """Evaluate correction off/on sequentially on at most 100 images. No raw data saved."""
+    try:
+        from ktp_extractor.evaluation.runner import evaluate_directory
+        summary = evaluate_directory(input, ground_truth, output, ExtractionConfig.load(config), limit, overwrite)
+        console.print_json(json.dumps({"reports_generated": True,
+                                      "documents_per_condition": summary["runs"][0]["total_documents"],
+                                      "language_correction_conditions": [False, True]}))
+        if any(run["failed_documents"] for run in summary["runs"]):
+            raise typer.Exit(1)
+    except typer.Exit:
+        raise
+    except FileExistsError:
+        console.print("OUTPUT_EXISTS: use --overwrite to replace explicitly")
+        raise typer.Exit(1)
+    except Exception:
+        console.print("EVALUATION_ERROR")
+        raise typer.Exit(1)
+
 
 if __name__ == "__main__":
     os.umask(0o077)

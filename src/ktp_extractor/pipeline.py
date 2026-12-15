@@ -1,0 +1,58 @@
+"""Single-image extraction: exactly one Vision inference, parser never re-runs OCR."""
+from pathlib import Path
+from time import perf_counter
+from uuid import uuid4
+from ktp_extractor.config import ExtractionConfig
+from ktp_extractor.engines.base import BaseOCREngine, create_engine
+from ktp_extractor.models.extraction_result import ExtractionResult
+from ktp_extractor.parsers.ktp_parser import KTPParser
+from ktp_extractor.processors.image_processor import load_image, preprocess
+from ktp_extractor.utils.logger import quiet_native
+from ktp_extractor.utils.offline import install_offline_guard
+
+
+class ExtractionPipeline:
+    def __init__(self, config: ExtractionConfig | None = None, engine: BaseOCREngine | None = None):
+        self.config = config or ExtractionConfig()
+        install_offline_guard()
+        self.engine = engine or create_engine("apple-vision", self.config.ocr_config())
+        self.parser = KTPParser(self.config)
+        self.initialized = False
+
+    def extract(self, path: Path) -> ExtractionResult:
+        image_id = "image_" + uuid4().hex[:12]
+        result = ExtractionResult(image_id, enabled_fields=self.config.enabled_fields)
+        start = perf_counter()
+        timing = {"image_loading_ms": 0., "preprocessing_ms": 0., "initialization_ms": 0.,
+                  "ocr_ms": 0., "parser_ms": 0.}
+        stage = "IMAGE_READ_ERROR"
+        try:
+            image, orientation, timing["image_loading_ms"] = load_image(path)
+            array, timing["preprocessing_ms"] = preprocess(image, orientation, self.config.preprocessing)
+            stage = "OCR_ERROR"
+            if not self.initialized:
+                initialized_at = perf_counter()
+                with quiet_native():
+                    self.engine.initialize()
+                timing["initialization_ms"] = (perf_counter()-initialized_at)*1000
+                self.initialized = True
+            ocr_at = perf_counter()
+            try:
+                with quiet_native():
+                    ocr = self.engine.infer(array, image_id)
+            finally:
+                timing["ocr_ms"] = (perf_counter()-ocr_at)*1000
+            stage = "PARSER_ERROR"
+            ocr.image_id = image_id
+            ocr.processing_time_ms = timing["ocr_ms"]
+            result = self.parser.parse(ocr)
+            timing["parser_ms"] = result.timing["parser_ms"]
+        except Exception:
+            result.add_warning(stage)
+            result.ocr_status = "failed" if stage != "PARSER_ERROR" else "success"
+        finally:
+            if result.status == "failed":
+                result.missing_fields = list(self.config.enabled_fields)
+            timing["total_ms"] = (perf_counter()-start)*1000
+            result.timing = timing
+        return result

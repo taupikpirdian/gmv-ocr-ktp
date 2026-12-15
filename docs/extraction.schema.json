@@ -1,0 +1,363 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "KTP extraction result 1.0",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "image_id",
+    "document_type",
+    "engine",
+    "profile",
+    "language",
+    "status",
+    "ocr_status",
+    "data",
+    "field_confidence",
+    "field_matching_quality",
+    "field_sources",
+    "missing_fields",
+    "warnings",
+    "timing"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "1.0"
+    },
+    "image_id": {
+      "type": "string"
+    },
+    "document_type": {
+      "enum": [
+        "ktp",
+        "non_ktp",
+        "unknown"
+      ]
+    },
+    "engine": {
+      "type": "string"
+    },
+    "profile": {
+      "type": "string"
+    },
+    "language": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "status": {
+      "enum": [
+        "extracted",
+        "partial",
+        "needs_review",
+        "unsupported_document",
+        "failed"
+      ]
+    },
+    "ocr_status": {
+      "enum": [
+        "unknown",
+        "success",
+        "failed"
+      ]
+    },
+    "data": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "nik": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "nama_lengkap": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "tempat_lahir": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "tanggal_lahir": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "date"
+        },
+        "jenis_kelamin": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "golongan_darah": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "alamat": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "rt": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "rw": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "kelurahan_desa": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "kecamatan": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "kabupaten_kota": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "provinsi": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "agama": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "status_perkawinan": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "pekerjaan": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "kewarganegaraan": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "berlaku_hingga": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "field_confidence": {
+      "type": "object",
+      "propertyNames": {
+        "enum": [
+          "nik",
+          "nama_lengkap",
+          "tempat_lahir",
+          "tanggal_lahir",
+          "jenis_kelamin",
+          "golongan_darah",
+          "alamat",
+          "rt",
+          "rw",
+          "kelurahan_desa",
+          "kecamatan",
+          "kabupaten_kota",
+          "provinsi",
+          "agama",
+          "status_perkawinan",
+          "pekerjaan",
+          "kewarganegaraan",
+          "berlaku_hingga"
+        ]
+      },
+      "additionalProperties": {
+        "type": [
+          "number",
+          "null"
+        ],
+        "minimum": 0,
+        "maximum": 1
+      }
+    },
+    "field_matching_quality": {
+      "type": "object",
+      "propertyNames": {
+        "enum": [
+          "nik",
+          "nama_lengkap",
+          "tempat_lahir",
+          "tanggal_lahir",
+          "jenis_kelamin",
+          "golongan_darah",
+          "alamat",
+          "rt",
+          "rw",
+          "kelurahan_desa",
+          "kecamatan",
+          "kabupaten_kota",
+          "provinsi",
+          "agama",
+          "status_perkawinan",
+          "pekerjaan",
+          "kewarganegaraan",
+          "berlaku_hingga"
+        ]
+      },
+      "additionalProperties": {
+        "type": [
+          "object",
+          "null"
+        ]
+      }
+    },
+    "field_sources": {
+      "type": "object",
+      "propertyNames": {
+        "enum": [
+          "nik",
+          "nama_lengkap",
+          "tempat_lahir",
+          "tanggal_lahir",
+          "jenis_kelamin",
+          "golongan_darah",
+          "alamat",
+          "rt",
+          "rw",
+          "kelurahan_desa",
+          "kecamatan",
+          "kabupaten_kota",
+          "provinsi",
+          "agama",
+          "status_perkawinan",
+          "pekerjaan",
+          "kewarganegaraan",
+          "berlaku_hingga"
+        ]
+      },
+      "additionalProperties": {
+        "type": "array",
+        "items": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "missing_fields": {
+      "type": "array",
+      "items": {
+        "enum": [
+          "nik",
+          "nama_lengkap",
+          "tempat_lahir",
+          "tanggal_lahir",
+          "jenis_kelamin",
+          "golongan_darah",
+          "alamat",
+          "rt",
+          "rw",
+          "kelurahan_desa",
+          "kecamatan",
+          "kabupaten_kota",
+          "provinsi",
+          "agama",
+          "status_perkawinan",
+          "pekerjaan",
+          "kewarganegaraan",
+          "berlaku_hingga"
+        ]
+      },
+      "uniqueItems": true
+    },
+    "warnings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "code"
+        ],
+        "properties": {
+          "code": {
+            "enum": [
+              "AMBIGUOUS_DATE",
+              "AMBIGUOUS_LABEL",
+              "AMBIGUOUS_NIK",
+              "BOUNDING_BOX_UNAVAILABLE",
+              "DOCUMENT_TYPE_UNKNOWN",
+              "EMPTY_OCR_RESULT",
+              "FIELD_NOT_FOUND",
+              "IMAGE_READ_ERROR",
+              "INVALID_DATE_FORMAT",
+              "INVALID_NIK_FORMAT",
+              "LOW_OCR_CONFIDENCE",
+              "MULTIPLE_FIELD_CANDIDATES",
+              "OCR_ERROR",
+              "PARSER_ERROR",
+              "UNSUPPORTED_DOCUMENT"
+            ]
+          },
+          "field": {
+            "enum": [
+              "nik",
+              "nama_lengkap",
+              "tempat_lahir",
+              "tanggal_lahir",
+              "jenis_kelamin",
+              "golongan_darah",
+              "alamat",
+              "rt",
+              "rw",
+              "kelurahan_desa",
+              "kecamatan",
+              "kabupaten_kota",
+              "provinsi",
+              "agama",
+              "status_perkawinan",
+              "pekerjaan",
+              "kewarganegaraan",
+              "berlaku_hingga"
+            ]
+          }
+        }
+      }
+    },
+    "timing": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "number",
+        "minimum": 0
+      }
+    }
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "ocr": {"engine": "apple-vision", "profile": "accurate", "language": "id-ID", "language_correction": true, "offline": true},
+  "preprocessing": {"orientation": true, "resize": null, "grayscale": false, "contrast": 1.0, "denoise": false, "sharpen": false},
+  "extraction": {
+    "enabled_fields": ["nik", "nama_lengkap", "tempat_lahir", "tanggal_lahir", "jenis_kelamin", "alamat", "rt", "rw", "kelurahan_desa", "kecamatan", "kabupaten_kota", "provinsi", "pekerjaan", "kewarganegaraan"],
+    "priority_fields": ["nik", "nama_lengkap"],
+    "fuzzy_threshold": 85
+  }
+}

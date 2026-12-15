@@ -1,0 +1,365 @@
+{
+  "engine": "apple-vision",
+  "model": "accurate",
+  "image_id": "sample_001",
+  "success": true,
+  "language": "id-ID",
+  "image_size": [
+    1280,
+    720
+  ],
+  "lines": [
+    {
+      "text": "PROVINSI JAWA BARAT",
+      "confidence": 0.96,
+      "bounding_box": [
+        [
+          300,
+          25
+        ],
+        [
+          800,
+          25
+        ],
+        [
+          800,
+          49
+        ],
+        [
+          300,
+          49
+        ]
+      ]
+    },
+    {
+      "text": "KOTA BANDUNG",
+      "confidence": 0.96,
+      "bounding_box": [
+        [
+          400,
+          65
+        ],
+        [
+          720,
+          65
+        ],
+        [
+          720,
+          89
+        ],
+        [
+          400,
+          89
+        ]
+      ]
+    },
+    {
+      "text": "NIK : 0000000000000000",
+      "confidence": 0.96,
+      "bounding_box": [
+        [
+          40,
+          115
+        ],
+        [
+          950,
+          115
+        ],
+        [
+          950,
+          139
+        ],
+        [
+          40,
+          139
+        ]
+      ]
+    },
+    {
+      "text": "Nama : Dr. NAMA FIKTIF, S.H.",
+      "confidence": 0.96,
+      "bounding_box": [
+        [
+          40,
+          155
+        ],
+        [
+          1050,
+          155
+        ],
+        [
+          1050,
+          179
+        ],
+        [
+          40,
+          179
+        ]
+      ]
+    },
+    {
+      "text": "Tempat/Tgl Lahir : BANDUNG, 01-01-1995",
+      "confidence": 0.96,
+      "bounding_box": [
+        [
+          40,
+          195
+        ],
+        [
+          1150,
+          195
+        ],
+        [
+          1150,
+          219
+        ],
+        [
+          40,
+          219
+        ]
+      ]
+    },
+    {
+      "text": "Jenis Kelamin : LAKI-LAKI    Gol. Darah : O",
+      "confidence": 0.96,
+      "bounding_box": [
+        [
+          40,
+          235
+        ],
+        [
+          1200,
+          235
+        ],
+        [
+          1200,
+          259
+        ],
+        [
+          40,
+          259
+        ]
+      ]
+    },
+    {
+      "text": "Alamat : JL. CONTOH NO. 10",
+      "confidence": 0.96,
+      "bounding_box": [
+        [
+          40,
+          275
+        ],
+        [
+          1000,
+          275
+        ],
+        [
+          1000,
+          299
+        ],
+        [
+          40,
+          299
+        ]
+      ]
+    },
+    {
+      "text": "BLOK A",
+      "confidence": 0.88,
+      "bounding_box": [
+        [
+          330,
+          310
+        ],
+        [
+          600,
+          310
+        ],
+        [
+          600,
+          334
+        ],
+        [
+          330,
+          334
+        ]
+      ]
+    },
+    {
+      "text": "RT/RW : 001/005",
+      "confidence": 0.96,
+      "bounding_box": [
+        [
+          40,
+          350
+        ],
+        [
+          850,
+          350
+        ],
+        [
+          850,
+          374
+        ],
+        [
+          40,
+          374
+        ]
+      ]
+    },
+    {
+      "text": "Kel/Desa : CONTOH",
+      "confidence": 0.96,
+      "bounding_box": [
+        [
+          40,
+          390
+        ],
+        [
+          950,
+          390
+        ],
+        [
+          950,
+          414
+        ],
+        [
+          40,
+          414
+        ]
+      ]
+    },
+    {
+      "text": "Kecamatan : CONTOH",
+      "confidence": 0.96,
+      "bounding_box": [
+        [
+          40,
+          430
+        ],
+        [
+          950,
+          430
+        ],
+        [
+          950,
+          454
+        ],
+        [
+          40,
+          454
+        ]
+      ]
+    },
+    {
+      "text": "Agama : ISLAM",
+      "confidence": 0.96,
+      "bounding_box": [
+        [
+          40,
+          470
+        ],
+        [
+          850,
+          470
+        ],
+        [
+          850,
+          494
+        ],
+        [
+          40,
+          494
+        ]
+      ]
+    },
+    {
+      "text": "Status Perkawinan : BELUM KAWIN",
+      "confidence": 0.96,
+      "bounding_box": [
+        [
+          40,
+          510
+        ],
+        [
+          1100,
+          510
+        ],
+        [
+          1100,
+          534
+        ],
+        [
+          40,
+          534
+        ]
+      ]
+    },
+    {
+      "text": "Pekerjaan : WIRASWASTA",
+      "confidence": 0.96,
+      "bounding_box": [
+        [
+          40,
+          550
+        ],
+        [
+          1050,
+          550
+        ],
+        [
+          1050,
+          574
+        ],
+        [
+          40,
+          574
+        ]
+      ]
+    },
+    {
+      "text": "Kewarganegaraan : WNI",
+      "confidence": 0.96,
+      "bounding_box": [
+        [
+          40,
+          590
+        ],
+        [
+          1000,
+          590
+        ],
+        [
+          1000,
+          614
+        ],
+        [
+          40,
+          614
+        ]
+      ]
+    },
+    {
+      "text": "Berlaku Hingga : SEUMUR HIDUP",
+      "confidence": 0.96,
+      "bounding_box": [
+        [
+          40,
+          630
+        ],
+        [
+          1100,
+          630
+        ],
+        [
+          1100,
+          654
+        ],
+        [
+          40,
+          654
+        ]
+      ]
+    }
+  ]
+}

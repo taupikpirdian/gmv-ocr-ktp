@@ -1,0 +1,122 @@
+"""Deterministic parser accepts OCRResult independently of Apple/PyObjC."""
+import re
+from time import perf_counter
+from ktp_extractor.config import ExtractionConfig
+from ktp_extractor.models.extraction_result import ExtractionResult, anonymous_id
+from ktp_extractor.models.ocr_result import OCRResult
+from .field_extractor import Candidate, extract_candidates
+from .normalizer import normalize_nik, normalize_simple, split_birth
+from .spatial_parser import reconstruct, TextRow
+
+NON_KTP = re.compile(r"^(?:INVOICE|FAKTUR|PASPOR|PASSPORT|KARTU KELUARGA|SURAT IZIN MENGEMUDI|SURAT KETERANGAN|REKENING)(?:\s|$)", re.I)
+CRITICAL = {"INVALID_NIK_FORMAT", "AMBIGUOUS_NIK", "INVALID_DATE_FORMAT", "AMBIGUOUS_DATE",
+            "AMBIGUOUS_LABEL", "MULTIPLE_FIELD_CANDIDATES", "DOCUMENT_TYPE_UNKNOWN"}
+
+
+def classify(rows: list[TextRow], fields: set[str], candidates: dict) -> str:
+    if any(NON_KTP.match(row.text) for row in rows[:3]):
+        return "non_ktp"
+    title = any("KARTU TANDA PENDUDUK" in row.text.upper() for row in rows[:4])
+    headers = "provinsi" in candidates and "kabupaten_kota" in candidates
+    core = {"nik", "nama_lengkap"}.issubset(fields)
+    if (headers and len(fields) >= 2) or (title and len(fields) >= 2) or (core and len(fields) >= 5):
+        return "ktp"
+    return "unknown"
+
+
+class KTPParser:
+    def __init__(self, config: ExtractionConfig | None = None):
+        self.config = config or ExtractionConfig()
+
+    def parse(self, ocr: OCRResult) -> ExtractionResult:
+        start = perf_counter()
+        result = ExtractionResult(anonymous_id(ocr.image_id), engine=ocr.engine, profile=ocr.model,
+                                  language=ocr.language, enabled_fields=self.config.enabled_fields,
+                                  ocr_status="success" if ocr.success else "failed")
+        try:
+            self._parse(ocr, result)
+        except Exception:
+            # No values, exception messages or tracebacks leave the parser boundary.
+            result = ExtractionResult(anonymous_id(ocr.image_id), engine=ocr.engine,
+                                      profile=ocr.model, language=ocr.language,
+                                      enabled_fields=self.config.enabled_fields,
+                                      ocr_status="success" if ocr.success else "failed")
+            result.add_warning("PARSER_ERROR")
+        if result.status == "failed":
+            result.missing_fields = list(self.config.enabled_fields)
+        result.timing["parser_ms"] = (perf_counter()-start)*1000
+        return result
+
+    def _parse(self, ocr: OCRResult, result: ExtractionResult) -> None:
+        if not ocr.success and (ocr.lines or ocr.error not in {None, "empty_ocr_result"}):
+            result.add_warning("OCR_ERROR")
+            return
+        if not any(line.text.strip() for line in ocr.lines):
+            result.add_warning("EMPTY_OCR_RESULT")
+            return
+        rows, fallback = reconstruct(ocr.lines)
+        if not rows:
+            result.add_warning("EMPTY_OCR_RESULT")
+            return
+        if fallback:
+            result.add_warning("BOUNDING_BOX_UNAVAILABLE")
+        candidates, warnings, fields = extract_candidates(rows, self.config.fuzzy_threshold)
+        result.document_type = classify(rows, fields, candidates)
+        if result.document_type == "non_ktp":
+            result.status = "unsupported_document"
+            result.missing_fields = list(self.config.enabled_fields)
+            result.add_warning("UNSUPPORTED_DOCUMENT")
+            return
+        if result.document_type == "unknown":
+            result.add_warning("DOCUMENT_TYPE_UNKNOWN")
+        for code, field in warnings:
+            result.add_warning(code, field)
+        expanded: dict[str, list[tuple[object, Candidate]]] = {}
+        for key, values in candidates.items():
+            for candidate in values:
+                if key == "birth":
+                    place, birth_date, error = split_birth(candidate.value)
+                    for name, value in [("tempat_lahir", place), ("tanggal_lahir", birth_date)]:
+                        if name in self.config.enabled_fields and value is not None:
+                            expanded.setdefault(name, []).append((value, candidate))
+                    if error and "tanggal_lahir" in self.config.enabled_fields:
+                        result.add_warning(error, "tanggal_lahir")
+                elif key == "rt_rw":
+                    parts = candidate.value.split("/")
+                    if len(parts) == 2:
+                        for name, value in zip(("rt", "rw"), parts):
+                            expanded.setdefault(name, []).append((value.strip(), candidate))
+                else:
+                    value = normalize_nik(candidate.value) if key == "nik" else normalize_simple(key, candidate.value)
+                    expanded.setdefault(key, []).append((value, candidate))
+        for name in self.config.enabled_fields:
+            values = expanded.get(name, [])
+            distinct = {value for value, _ in values if value is not None and value != ""}
+            if len(distinct) > 1:
+                result.add_warning("MULTIPLE_FIELD_CANDIDATES", name)
+            elif len(distinct) == 1:
+                value = next(iter(distinct))
+                setattr(result.data, name, value)
+                sources = sorted({source for _, candidate in values for source in candidate.sources})
+                confidences = [ocr.lines[source].confidence for source in sources]
+                result.field_confidence[name] = min(confidences) if confidences and all(c is not None for c in confidences) else None
+                result.field_sources[name] = sources
+                similarities = [candidate.similarity for _, candidate in values if candidate.similarity is not None]
+                result.field_matching_quality[name] = {
+                    "strategies": sorted({candidate.strategy for _, candidate in values}),
+                    "label_similarity": min(similarities) if similarities else None}
+                if name == "nik" and not re.fullmatch(r"[0-9]{16}", value):
+                    result.add_warning("INVALID_NIK_FORMAT", name)
+                    if re.search(r"[^0-9\s]", value):
+                        result.add_warning("AMBIGUOUS_NIK", name)
+            if getattr(result.data, name) is None:
+                result.missing_fields.append(name)
+                result.add_warning("FIELD_NOT_FOUND", name)
+        priority_missing = any(name in result.missing_fields for name in self.config.priority_fields
+                               if name in self.config.enabled_fields)
+        if priority_missing or any(w.code in CRITICAL for w in result.warnings):
+            result.status = "needs_review"
+        elif result.missing_fields:
+            result.status = "partial"
+        else:
+            result.status = "extracted"

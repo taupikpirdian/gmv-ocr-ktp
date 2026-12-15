@@ -1,44 +1,60 @@
-# ktp-batch-extractor — Tahap 0
+# ktp-batch-extractor — Tahap 1
 
-Standalone OCR dan benchmark lokal pada macOS ARM64, Python 3.11. Tidak ada database, dashboard, parser KTP produksi, atau pemrosesan 50.000 gambar. Engine utama belum ditetapkan.
+Ekstraksi KTP lokal dengan Apple Vision **Accurate**, bahasa **id-ID**, Python 3.11 dan macOS ARM64 native. Language correction default aktif. Parser menerima OCRResult dan tidak melakukan OCR ulang. Tidak ada database, dashboard, worker paralel, fallback OCR, API eksternal atau batch produksi.
 
 ```sh
-# Pastikan Python 3.11 native terpasang; tidak menggunakan Rosetta.
-make setup PYTHON=/path/to/python3.11
+make setup
 source .venv/bin/activate
 make doctor
-make download-models
 make test
-RUN_OCR_INTEGRATION=1 python -m pytest -m integration -q
 ```
 
-Setup memeriksa macOS, ARM64, versi Python dan Rosetta; membuat virtual environment; memasang `requirements.lock` dan package editable. Dependency dan model memerlukan internet hanya saat provisioning. Cache model berada di `models/`. Untuk komponen orientasi/unwarping opsional: `sh scripts/download_models.sh --optional`. Jangan menjalankan provisioning bersamaan dengan OCR atau benchmark. Versi dependency langsung berada di `requirements.txt`, versi transitif hasil instalasi di `requirements.lock`.
+Python 3.11 native harus tersedia; gunakan `make setup PYTHON=/path/to/python3.11` bila perlu. Setup memeriksa arsitektur/Rosetta, memasang versi dalam requirements.lock, kemudian package editable dan pip check. Versi PyObjC 11.1 dan dependency preprocessing Tahap 0 dipertahankan. **Tidak diperlukan PaddlePaddle, PaddleOCR, atau download model.** Instalasi memerlukan internet; ekstraksi menggunakan framework/aset Vision lokal sesudahnya.
+
+Untuk memverifikasi migrasi tanpa paket legacy dari environment lama:
 
 ```sh
-python -m ktp_extractor.cli scan --engine paddleocr --profile mobile --image data/samples/sample_001.jpg
-python -m ktp_extractor.cli scan --engine apple-vision --profile accurate --image data/samples/sample_001.jpg
-python -m ktp_extractor.cli benchmark --engine all --input data/samples --limit 100
-python -m ktp_extractor.cli benchmark --engine all --input data/samples --ground-truth data/ground_truth/labels.json --limit 100
+make setup VENV=.venv-vision
+source .venv-vision/bin/activate
+make test VENV=.venv-vision
 ```
-
-`scan` hanya menampilkan status, jumlah baris dan waktu. Penyimpanan raw result harus eksplisit: `--include-text --output output/scan.json`; tidak pernah ditampilkan ke terminal. Result berisi teks, confidence engine (atau null), dan bounding box empat titik dalam pixel dengan origin kiri atas. Koordinat merujuk gambar setelah normalisasi EXIF/preprocessing, bukan pixel file sebelum rotasi. Bila transformasi dokumen Paddle diaktifkan, koordinat merujuk gambar hasil transformasi internal; `coordinate_space` dan `image_size` menyatakan frame ini. Pemetaan balik hasil unwarping ke file sumber di luar scope. Scan gagal atau benchmark dengan kegagalan menghasilkan exit code 1; benchmark tetap menulis report dan melanjutkan gambar/profil lain.
-
-Empat profil: Paddle Mobile = `PP-OCRv5_mobile_det` + `latin_PP-OCRv5_mobile_rec`; Paddle Server = `PP-OCRv5_server_det` + recognition Latin yang sama. Ini bukan server recognizer Mandarin/Inggris. Apple Vision memakai Fast/Accurate dan mendeteksi bahasa untuk masing-masing profil saat runtime: Indonesia jika tersedia, lalu Inggris, lalu bahasa pertama yang tersedia. `doctor` menampilkan bahasa yang dipilih. Tidak ada klaim penggunaan GPU/ANE.
-
-Default benchmark: satu worker, profil dalam proses terpisah, urutan nama file yang sama, satu warmup dan tiga pengulangan. File JPG/JPEG/PNG di tingkat pertama input saja. Maksimal 100 gambar agar Tahap 0 tidak menjadi batch produksi. Tidak ada upscaling atau peningkatan gambar pada baseline; EXIF dinormalisasi untuk kedua engine. `--no-orientation` menonaktifkan normalisasi EXIF. Opsi tambahan: `--resize 1200 --grayscale --contrast 1.2 --denoise --sharpen`. Gunakan directory output terpisah untuk setiap skenario agar report tidak tertimpa. Model doc orientation, unwarping dan text orientation dapat diaktifkan dengan `--doc-orientation --unwarping --text-orientation`; default nonaktif. Vision language correction default nonaktif; aktifkan dengan `--language-correction`.
 
 ```sh
-# Dataset sintetis fiktif, aman untuk tes. Tidak menyerupai dataset KTP representatif.
-python scripts/create_synthetic_dataset.py
-python -m ktp_extractor.cli benchmark --input data/synthetic --ground-truth data/synthetic/labels.json --output output/benchmark/baseline
-# Setelah baseline selesai, gambar dan urutan yang sama:
-python -m ktp_extractor.cli benchmark --input data/synthetic --ground-truth data/synthetic/labels.json --contrast 1.2 --sharpen --output output/benchmark/preprocessed
+python -m ktp_extractor.cli extract --image data/samples/sample_001.jpg
+python -m ktp_extractor.cli extract --image data/samples/sample_001.jpg --output output/extraction/image_0001.json
+python -m ktp_extractor.cli parse --input tests/fixtures/complete_ktp.json
+python -m ktp_extractor.cli evaluate-parser --input data/samples --ground-truth data/ground_truth/labels.json --limit 100
 ```
 
-Enam report ditulis dengan permission 600 dalam directory 700: `benchmark_summary.json`, `benchmark_summary.csv`, `benchmark_report.md`, `performance_details.csv`, `accuracy_details.csv`, `environment.json`. Report tidak menyimpan teks OCR, field hasil ekstraksi, nama file input atau path nasabah. Identifier `image_0001` mengikuti posisi urutan file dan konsisten antarmesin dalam satu run. Simpan pemetaan ke file asli sendiri secara lokal bila dibutuhkan. Default output benchmark adalah `output/benchmark/`; rerun pada path sama mengganti report.
+Terminal hanya menampilkan ID anonim, document/OCR/extraction status, jumlah field/missing, warning codes dan waktu. Nilai identitas tidak dicetak. JSON terstruktur hanya disimpan bila `--output` diberikan. Existing output tidak ditimpa; gunakan `--overwrite` secara eksplisit. Gunakan nama file anonim, bukan NIK/nama. Nama berisi 16 digit atau nilai NIK/nama yang cocok akan ditolak.
 
-Salin format [ground truth](docs/ground_truth.template.json) ke `data/ground_truth/labels.json` dan isi melalui verifikasi manual. Format adalah array JSON dengan filename unik. Jangan memakai output engine sebagai ground truth. Field tanggal memakai ISO `YYYY-MM-DD`. Isi `transcription` hanya bila tersedia transkripsi lengkap sesuai teks yang diuji; hilangkan atau null bila tidak ada. CER/WER menjadi N/A bila tidak tersedia; field tanpa anotasi tidak dinilai. Matcher evaluasi hanya mengenali label NIK, NAMA, TEMPAT/TGL LAHIR, ALAMAT, PEKERJAAN; alamat multiline dan variasi label kompleks perlu anotasi/perbaikan matcher untuk studi berikutnya. NIK dibandingkan persis setelah trim/normalisasi spasi tanpa perbaikan O/0 atau I/1. Confidence bukan accuracy dan tidak dapat disamakan antarmesin.
+Default extraction fields: nik, nama_lengkap, tempat_lahir, tanggal_lahir, jenis_kelamin, alamat, rt, rw, kelurahan_desa, kecamatan, kabupaten_kota, provinsi, pekerjaan, kewarganegaraan. Field opsional: golongan_darah, agama, status_perkawinan, berlaku_hingga. Field nonaktif tidak disertakan dalam data, confidence dan provenance JSON. NIK/RT/RW berupa string; tanggal berupa ISO. Field tidak terbaca bernilai null. NIK tidak digunakan untuk menurunkan tanggal, gender atau wilayah.
 
-Simpan data yang sah dan telah mendapat izin di penyimpanan lokal terenkripsi FileVault, di luar iCloud/Dropbox/Google Drive. Batasi permission dengan `chmod 700 data/samples data/ground_truth output models`. Jangan memberi KTP nyata kepada coding agent, memasukkannya ke terminal, attachment, log atau repository. `.gitignore` mengecualikan dataset, label lokal, model, output dan virtual environment. Aplikasi tidak mengirim gambar atau hasil OCR ke API. Guard audit Python memblokir koneksi socket/DNS selama engine dibuat; cache model eksplisit dan pemeriksaan host dinonaktifkan. Guard ini bukan firewall untuk framework native; putuskan jaringan atau gunakan firewall lokal untuk validasi offline independen pada perangkat target. Framework Vision menggunakan aset OS lokal yang harus sudah tersedia.
+```sh
+python -m ktp_extractor.cli extract --image data/samples/sample_001.jpg --config config.example.json
+python -m ktp_extractor.cli extract --image data/samples/sample_001.jpg --fields nik,nama_lengkap
+python -m ktp_extractor.cli extract --image data/samples/sample_001.jpg --no-language-correction
+```
 
-Dokumentasi metodologi dan batas metrik: [BENCHMARK.md](docs/BENCHMARK.md). Implementasi dan hasil verifikasi aktual: [PHASE_0_REPORT.md](docs/PHASE_0_REPORT.md). Jalankan benchmark representatif 100 gambar berizin beserta ground truth sebelum memilih primary/fallback atau melanjutkan Tahap 1.
+[config.example.json](config.example.json) adalah konfigurasi JSON eksplisit; `.env` tidak dimuat otomatis. Preprocessing memakai format Tahap 0: orientation=true, grayscale=false, contrast=1, denoise=false, sharpen=false. Engine/profile/language/offline extraction dikunci ke apple-vision/accurate/id-ID/true. Jika id-ID tidak tersedia pada OS, aplikasi memberi OCR_ERROR; tidak memilih bahasa atau engine lain. `doctor` memeriksa dukungan tersebut tanpa mewajibkan Paddle.
+
+Evaluasi dibatasi 100 gambar, satu proses, satu OCR per gambar per kondisi correction off/on, urutan nama file identik. Ground truth opsional; accuracy tanpa anotasi menjadi N/A. Format labels.json tetap array Tahap 0; alias `nama` dipetakan ke `nama_lengkap`. Tambahkan document_type bila terverifikasi (`ktp`/`non_ktp`), transkripsi manual berbaris pada `transcription`, atau `manual_ocr_result` untuk audit parser dengan layout manual. Field yang tidak dianotasi tidak dinilai; null eksplisit berarti field diketahui tidak ada. Missing value dengan anotasi positif dihitung salah.
+
+Report agregat di output/evaluation: parser_summary.json, field_accuracy.csv, error_summary.csv, evaluation_report.md. Tidak menyimpan nilai prediksi/ground truth, raw OCR atau nama file input. `--output` pada evaluate-parser memilih direktori report; `--overwrite` diperlukan untuk mengganti report yang sudah ada. Report ini berbeda dari structured JSON identitas yang hanya disimpan saat extract/parse memakai --output.
+
+```sh
+# Seluruh data generator berikut fiktif, bukan KTP nasabah.
+python scripts/create_phase1_dataset.py
+python -m ktp_extractor.cli evaluate-parser --input data/synthetic/phase1 --ground-truth data/synthetic/phase1/labels.json --limit 8
+RUN_OCR_INTEGRATION=1 python -m pytest -m 'integration and not legacy' -q
+# Verifikasi native dengan jaringan proses diblokir macOS:
+RUN_OCR_INTEGRATION=1 sandbox-exec -p '(version 1)(allow default)(deny network*)' python -m pytest -m 'integration and not legacy' -q
+```
+
+Simpan input/output pada volume lokal terenkripsi FileVault, di luar iCloud/Dropbox/Google Drive. Setup membatasi directory input/output ke 700; file output ke 600. Untuk input di luar directory standar, operator harus membatasi permission sendiri. Jangan memberikan data KTP asli kepada coding agent, menaruhnya di terminal/attachment, repository atau log. Offline guard Python dipertahankan; native integration dan evaluasi berhasil dengan network proses diblokir. Audit guard bukan pengganti firewall OS untuk seluruh framework/service native.
+
+Prioritas NIK/nama adalah indikator kelengkapan OCR, bukan aturan master nasabah GMV. Status extracted tidak memverifikasi keaslian identitas atau mengizinkan import otomatis. Confidence berasal dari OCR, bukan accuracy. Validasi KTP nyata berizin tetap menjadi acceptance gate sebelum produksi; source parser Tahap 1 dapat selesai tanpa mengirim dataset tersebut ke agent.
+
+Detail algoritma, status, schema dan batasan: [KTP_PARSER.md](docs/KTP_PARSER.md), [JSON schema](docs/extraction.schema.json). Hasil aktual dan checklist: [PHASE_1_REPORT.md](docs/PHASE_1_REPORT.md).
+
+Tahap 0 dipertahankan di [PHASE_0_REPORT.md](docs/PHASE_0_REPORT.md), docs/BENCHMARK.md, source benchmark/Paddle dan CLI `python -m ktp_extractor.legacy_cli`. Untuk eksperimen historis terpisah: pasang requirements-legacy.lock pada environment terpisah (`pip install --no-deps -r requirements-legacy.lock`), install package editable, provision model dengan scripts/download_models.py. `RUN_LEGACY_INTEGRATION=1` mengaktifkan test legacy; tidak dijalankan dalam test native Tahap 1. Legacy bukan fallback extraction. Tidak ada implementasi Tahap 2.

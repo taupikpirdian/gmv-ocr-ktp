@@ -5,9 +5,11 @@ __pycache__/
 data/samples/
 data/ground_truth/
 output/
-models/
+/models/
 *.sqlite
 *.db
 .DS_Store
 *.egg-info/
 data/synthetic/
+.venv-*/
+data/fixtures/

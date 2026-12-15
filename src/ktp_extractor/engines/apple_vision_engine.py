@@ -12,6 +12,8 @@ class AppleVisionEngine(BaseOCREngine):
     def initialize(self) -> None:
         if self.request is not None:
             return
+        if self.config.profile not in {"fast", "accurate"}:
+            raise ValueError("unsupported_recognition_profile")
         if platform.system() != "Darwin":
             raise RuntimeError("apple_vision_unavailable")
         import Vision
@@ -22,9 +24,14 @@ class AppleVisionEngine(BaseOCREngine):
         if error:
             raise RuntimeError("recognition_languages_unavailable")
         self.languages = list(languages)
-        self.selected = next(([x] for x in self.languages if x.startswith("id")), [])
-        if not self.selected:
-            self.selected = next(([x] for x in self.languages if x.startswith("en")), self.languages[:1])
+        if self.config.language and self.config.language in self.languages:
+            self.selected = [self.config.language]
+        elif self.config.strict_language:
+            raise RuntimeError("recognition_language_unsupported")
+        else:
+            self.selected = next(([x] for x in self.languages if x.startswith("id")), [])
+            if not self.selected:
+                self.selected = next(([x] for x in self.languages if x.startswith("en")), self.languages[:1])
         if not self.selected:
             raise RuntimeError("recognition_language_unsupported")
         request.setRecognitionLanguages_(self.selected)
@@ -55,7 +62,8 @@ class AppleVisionEngine(BaseOCREngine):
                     box = vision_box((rect.origin.x, rect.origin.y, rect.size.width, rect.size.height), width, height)
                     lines.append(OCRLine(str(candidate.string()), candidate.confidence(), box))
         return OCRResult("apple-vision", self.config.profile, image_id, success=bool(lines),
-                         lines=lines, error=None if lines else "empty_ocr_result", image_size=(width, height))
+                         lines=lines, error=None if lines else "empty_ocr_result", image_size=(width, height),
+                         language=self.selected[0] if self.selected else None)
 
     def get_engine_info(self) -> dict:
         return {"engine": "apple-vision", "profile": self.config.profile,

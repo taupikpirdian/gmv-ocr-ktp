@@ -141,7 +141,7 @@ def test_initialization_failure(image, tmp_path):
 
 def test_cli_scan_privacy(image, monkeypatch, tmp_path):
     from typer.testing import CliRunner
-    from ktp_extractor import cli
+    from ktp_extractor import legacy_cli as cli
     class Engine(MockEngine):
         def recognize(self, *args): return result()
     monkeypatch.setattr(cli, "create_engine", lambda *_: Engine(None))

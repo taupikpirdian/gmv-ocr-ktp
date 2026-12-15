@@ -15,7 +15,7 @@ def sysctl(name: str) -> str | None:
         return None
 
 
-def detect(model_root: Path = Path("models")) -> dict:
+def detect(model_root: Path = Path("models"), legacy: bool = False) -> dict:
     translated = sysctl("sysctl.proc_translated") == "1" if platform.system() == "Darwin" else False
     native = platform.system() == "Darwin" and platform.machine() == "arm64" and not translated
     packages = {}
@@ -27,8 +27,8 @@ def detect(model_root: Path = Path("models")) -> dict:
     languages, vision_error = {}, None
     try:
         from ktp_extractor.engines.apple_vision_engine import AppleVisionEngine
-        for profile in ["fast", "accurate"]:
-            engine = AppleVisionEngine(OCRConfig(profile=profile))
+        for profile in (["fast", "accurate"] if legacy else ["accurate"]):
+            engine = AppleVisionEngine(OCRConfig(profile=profile, language=None, strict_language=False, language_correction=False) if legacy else OCRConfig())
             engine.initialize()
             languages[profile] = engine.get_engine_info()
     except Exception:
@@ -49,5 +49,8 @@ def detect(model_root: Path = Path("models")) -> dict:
             "paddlepaddle_available": importlib.util.find_spec("paddle") is not None,
             "paddleocr_available": importlib.util.find_spec("paddleocr") is not None,
             "apple_vision_available": bool(languages), "vision_languages": languages, "vision_error": vision_error,
-            "models": {n: model_available(model_root/n)
-                       for n in set(OCRConfig("mobile").required_models()+OCRConfig("server").required_models())}}
+            "required_language_available": "id-ID" in languages.get("accurate", {}).get("supported_languages", []),
+            "runtime_engine": "apple-vision", "runtime_profile": "accurate", "runtime_language": "id-ID",
+            "additional_models_required": False,
+            "models": ({n: model_available(model_root/n)
+                       for n in set(OCRConfig("mobile").required_models()+OCRConfig("server").required_models())} if legacy else {})}
