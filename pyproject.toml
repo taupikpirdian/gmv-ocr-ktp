@@ -1,0 +1,19 @@
+[build-system]
+requires = ["setuptools>=75"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ktp-batch-extractor"
+version = "0.1.0"
+description = "Local OCR proof of concept and benchmark for Indonesian identity cards"
+requires-python = ">=3.11,<3.12"
+dynamic = ["dependencies"]
+[project.scripts]
+ktp-extractor = "ktp_extractor.cli:app"
+[tool.setuptools.dynamic]
+dependencies = {file = "requirements.txt"}
+[tool.setuptools.packages.find]
+where = ["src"]
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+markers = ["integration: requires native OCR dependencies and models"]

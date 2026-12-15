@@ -1,0 +1,13 @@
+.env
+.venv/
+__pycache__/
+.pytest_cache/
+data/samples/
+data/ground_truth/
+output/
+models/
+*.sqlite
+*.db
+.DS_Store
+*.egg-info/
+data/synthetic/

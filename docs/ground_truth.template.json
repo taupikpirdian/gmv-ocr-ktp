@@ -1,0 +1,16 @@
+[
+  {
+    "image_id": "sample_001",
+    "filename": "sample_001.jpg",
+    "fields": {
+      "nik": "1234XXXXXXXXXXXX",
+      "nama": "NAMA FIKTIF",
+      "tempat_lahir": "BANDUNG",
+      "tanggal_lahir": "1995-01-01",
+      "alamat": "ALAMAT FIKTIF",
+      "pekerjaan": "WIRASWASTA"
+    },
+    "transcription": null,
+    "verified_by": "ISI SECARA LOKAL SETELAH VERIFIKASI MANUAL"
+  }
+]

@@ -1,0 +1,15 @@
+paddlepaddle==3.2.2
+paddleocr==3.3.2
+pyobjc-framework-Vision==11.1; sys_platform == "darwin"
+pyobjc-framework-Quartz==11.1; sys_platform == "darwin"
+opencv-contrib-python==4.10.0.84
+Pillow==11.3.0
+numpy==2.2.6
+psutil==7.0.0
+RapidFuzz==3.14.1
+typer==0.19.2
+rich==14.1.0
+pytest==8.4.2
+pyobjc-core==11.1; sys_platform == "darwin"
+pyobjc-framework-Cocoa==11.1; sys_platform == "darwin"
+pyobjc-framework-CoreML==11.1; sys_platform == "darwin"
