@@ -28,21 +28,22 @@ def payload(**data):
 
 def test_exact_schema_mapping_and_no_mutation():
     values={key:'NILAI FIKTIF' for key in FIELD_MAPPING}
-    values.update(nik='0000000000000000',tanggal_lahir='1953-11-05',jenis_kelamin='LAKI-LAKI',
+    values.update(nik='0000000000000000',no_sim='001234567890',tanggal_lahir='1953-11-05',jenis_kelamin='LAKI-LAKI',
         golongan_darah='AB',rt='008',rw='016',kewarganegaraan='WNI',berlaku_hingga='SEUMUR HIDUP',
         tanggal_penerbitan='02-10-2015')
     source=payload(**values);original=copy.deepcopy(source)
     mapped,issues=GMVOutputMapper().map(source,'KTP fiktif é_日本.jpeg')
-    assert tuple(mapped)==OUTPUT_FIELDS and len(mapped)==25
+    assert tuple(mapped)==OUTPUT_FIELDS and len(mapped)==28
     assert mapped['document_type']=='KTP'
     assert mapped['source_file']=='KTP fiktif é_日本.jpeg'
     assert mapped['nik']=='0000000000000000' and mapped['rt']=='008' and mapped['rw']=='016'
+    assert mapped['no_sim']=='001234567890'
     assert mapped['birthdate']=='1953-11-05' and mapped['issued_at']=='2015-10-02'
     assert mapped['gender']=='MALE' and mapped['blood_type']=='AB'
     assert mapped['citizenship']=='WNI' and mapped['nationality_code']=='ID'
     assert mapped['is_lifetime'] is True and mapped['valid_until'] is None
     for internal,external in FIELD_MAPPING.items():
-        if internal not in {'nik','tanggal_lahir','jenis_kelamin','golongan_darah','rt','rw','kewarganegaraan','berlaku_hingga','tanggal_penerbitan'}:
+        if internal not in {'nik','no_sim','tanggal_lahir','jenis_kelamin','golongan_darah','rt','rw','kewarganegaraan','berlaku_hingga','tanggal_penerbitan'}:
             assert mapped[external]=='NILAI FIKTIF'
     assert source==original and not issues
 
@@ -169,7 +170,16 @@ def test_export_batch_parallel_failures_duplicate_names(tmp_path,workers):
     assert 'KTP 日本' not in (directory/'batch_summary.json').read_text()
     assert 'NAMA FIKTIF' not in (directory/'batch_report.md').read_text()
     assert result['status']=='COMPLETED' and not list(directory.glob('*.tmp'))
-    for path in directory.iterdir():assert stat.S_IMODE(path.stat().st_mode)==0o600
+    for path in directory.iterdir():assert stat.S_IMODE(path.stat().st_mode)==(0o700 if path.is_dir() else 0o600)
+    copies=directory/'failure-images/batch-001'
+    assert (copies/'broken.jpg').read_bytes()==(root/'broken.jpg').read_bytes()
+    assert (copies/'invoice.png').read_bytes()==(root/'invoice.png').read_bytes()
+    assert len(list(copies.rglob('*')))==2
+    assert summary['failure_images_copied']==2
+    assert (directory/'review-images/batch-001/review.png').read_bytes()==(root/'review.png').read_bytes()
+    assert summary['review_images']['images_copied']==1
+    assert summary['success_images']['images_copied']==2
+    assert len(list((directory/'success-images').rglob('*.jpeg')))==2
 
 
 def test_partial_batch_cancellation(tmp_path):

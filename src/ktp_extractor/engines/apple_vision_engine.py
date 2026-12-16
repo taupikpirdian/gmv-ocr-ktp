@@ -1,6 +1,6 @@
 import platform
 from ktp_extractor.engines.base import BaseOCREngine
-from ktp_extractor.models.ocr_result import OCRResult, OCRLine, vision_box
+from ktp_extractor.models.ocr_result import OCRResult, OCRLine, vision_quadrilateral
 
 class AppleVisionEngine(BaseOCREngine):
     def __init__(self, config):
@@ -58,8 +58,9 @@ class AppleVisionEngine(BaseOCREngine):
                 candidates = observation.topCandidates_(1)
                 if candidates:
                     candidate = candidates[0]
-                    rect = observation.boundingBox()
-                    box = vision_box((rect.origin.x, rect.origin.y, rect.size.width, rect.size.height), width, height)
+                    points = (observation.topLeft(), observation.topRight(),
+                              observation.bottomRight(), observation.bottomLeft())
+                    box = vision_quadrilateral([(point.x, point.y) for point in points], width, height)
                     lines.append(OCRLine(str(candidate.string()), candidate.confidence(), box))
         return OCRResult("apple-vision", self.config.profile, image_id, success=bool(lines),
                          lines=lines, error=None if lines else "empty_ocr_result", image_size=(width, height),

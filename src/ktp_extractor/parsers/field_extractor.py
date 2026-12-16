@@ -16,6 +16,21 @@ class Candidate:
     similarity: float | None = None
 
 
+def candidate_end(row: TextRow, start: int, end: int) -> int:
+    """Once a value starts, a wide empty gap separates the photo/footer column."""
+    previous = None
+    for lo,hi,source in row.spans:
+        if hi <= start or lo >= end or not row.text[max(lo,start):min(hi,end)].strip(' :|;'):
+            continue
+        fragment = next(f for f in row.fragments if f.source == source)
+        if previous is not None and previous.box and fragment.box:
+            gap = fragment.box[0]-previous.box[2]
+            if gap > 3*min(previous.height, fragment.height):
+                return lo
+        previous = fragment
+    return end
+
+
 def extract_candidates(rows: list[TextRow], threshold: float) -> tuple[dict[str, list[Candidate]], list[tuple[str, str | None]], set[str]]:
     matches, warnings = [], []
     for row in rows:
@@ -42,6 +57,9 @@ def extract_candidates(rows: list[TextRow], threshold: float) -> tuple[dict[str,
             candidates.setdefault(field, []).append(Candidate(value, row.sources(0, len(row.text)), "exact"))
         for position, match in enumerate(matches[index]):
             end = matches[index][position+1].start if position+1 < len(matches[index]) else len(row.text)
+            if match.field in {'kewarganegaraan', 'berlaku_hingga', 'jenis_kelamin',
+                               'golongan_darah', 'pekerjaan', 'agama', 'status_perkawinan'}:
+                end = candidate_end(row, match.end, end)
             value = row.text[match.end:end].strip(" :|;")
             sources = row.sources(match.start, end)
             value_x = None

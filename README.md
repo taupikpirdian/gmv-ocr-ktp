@@ -59,7 +59,7 @@ python -m ktp_extractor.cli batch --input ./input --output ./output \
   --config config.local.json --workers 1 --save-results --limit 10
 ```
 
-Engine dikunci ke `apple-vision`, profile `accurate`, language `id-ID`, offline true. Language correction tetap **true**, sesuai konfigurasi sebelumnya; belum dinyatakan optimal untuk produksi. Orientation correction aktif; grayscale/contrast enhancement/sharpening/noise reduction tidak diaktifkan secara otomatis.
+Engine dikunci ke `apple-vision`, profile `accurate`, language `id-ID`, offline true. Language correction tetap **true**, sesuai konfigurasi sebelumnya; belum dinyatakan optimal untuk produksi. Orientasi EXIF dan pelurusan kemiringan 3–25° aktif sebelum OCR bila sudut terdeteksi konsisten. Seluruh bingkai dipertahankan tanpa mengubah sumber. Koreksi perspektif tersedia lewat `preprocessing.perspective: true` tetapi default mati; grayscale/contrast enhancement/sharpening/noise reduction juga tidak diaktifkan secara otomatis. Lihat [batasan normalisasi](docs/BATCH_PROCESSING.md).
 
 Default batch JSON extraction mengaktifkan seluruh 20 field internal yang didukung. Jika `extraction.enabled_fields` diberikan pada config, hanya field tersebut diproses; key output bisnis tetap lengkap dan field nonaktif bernilai null. Default single-image `extract` mempertahankan 14 field Tahap 1 untuk kompatibilitas; gunakan config contoh untuk seluruh field. Priority NIK/nama adalah indikator kualitas OCR, bukan aturan mandatory master nasabah.
 
@@ -106,14 +106,23 @@ Default satu worker; maksimum 8 dan resource thresholds configurable. Empat work
 
 Progress menampilkan counts/status/kecepatan/ETA/resource tanpa nilai identitas atau filename sumber. Kegagalan gambar terisolasi; periksa failed count dan failed.json meskipun run COMPLETED. Exit0 run selesai,1 kegagalan coordinator/config/storage,130 pembatalan.
 
-## 4. Hasil JSON dan informasi review
+## 4. Hasil JSON, Excel, dan informasi review
 
-Terminal menampilkan run ID anonim. Setiap eksekusi memakai directory unik di bawah `--output`, sehingga hasil sebelumnya tidak ditimpa:
+Folder run memakai tanggal/jam lokal dan nama folder input: `run_YYYYMMDD_HHMM_namafolder`. Spasi diganti underscore; jika ada run dengan nama sama, ditambahkan suffix `_2`, `_3`, dan seterusnya sehingga hasil sebelumnya tidak ditimpa:
 
 ```text
-output/run_<UTC>_<random>/
+output/run_YYYYMMDD_HHMM_namafolder/
   results.json             # JSON Array data bisnis KTP, sukses/parsial/needs review
-  failed.json              # JSON Array source_file + error_code
+  ready_result.xlsx        # hasil READY
+  review_result.xlsx       # hasil NEEDS_REVIEW
+  failed_result.xlsx       # hasil FAILED, UNSUPPORTED, dan CANCELLED
+  failed.json              # JSON Array source_file + phone_number + status + error_code
+  failure-images/          # salinan FAILED/UNSUPPORTED, batch-001/ dst. maksimal 20 gambar
+  failure_images.csv       # status kompresi dan ukuran awal/akhir gambar gagal
+  review-images/           # salinan NEEDS_REVIEW, batch-001/ dst. maksimal 20 gambar
+  review_images.csv        # lokasi salinan, status kompresi, ukuran awal/akhir
+  success-images/          # salinan terkompres untuk hasil READY
+  success_images.csv       # lokasi salinan sukses, status kompresi, ukuran awal/akhir
   summary.json             # counts aktual dan durasi
   manifest.csv             # terlindungi: ID, relative path, index output, kebutuhan review
   technical_results.jsonl   # terlindungi: original extraction + validation; tanpa raw OCR
@@ -128,19 +137,69 @@ output/run_<UTC>_<random>/
 `results.json` berisi object dengan urutan key tetap:
 
 ```text
-source_file, nik, name, birthplace, birthdate, gender, blood_type,
+source_file, phone_number, document_type, status, nik, name, birthplace, birthdate, gender, blood_type,
 address, rt, rw, village, district, city, province, religion,
-marital_status, occupation, citizenship, nationality_code,
+marital_status, occupation, citizenship, citizenship_source, nationality_code,
 valid_until, is_lifetime, issued_in, issued_at
 ```
 
-Semua object memiliki 23 key. Field tidak ditemukan/nonaktif/ambigu memakai null; tidak ada confidence, warning atau status teknis dalam object utama. `source_file` mempertahankan basename asli, termasuk Unicode dan spasi. File bernama sama di subfolder berbeda tetap menghasilkan dua record; `manifest.csv` menyimpan relative path dan document ID untuk membedakannya. Manifest/failed/source_file dapat mengandung informasi sensitif dari filename, sehingga seluruh output harus dilindungi.
+Semua object memiliki 27 key. Field tidak ditemukan/nonaktif/ambigu memakai null, dengan pengecualian fallback kewarganegaraan berikut. Status ekspor adalah READY atau NEEDS_REVIEW; rincian confidence/warning ada pada technical result. `source_file` mempertahankan basename asli, termasuk Unicode dan spasi. File bernama sama di subfolder berbeda tetap menghasilkan dua record; `manifest.csv` menyimpan relative path dan document ID untuk membedakannya. Manifest/failed/source_file dapat mengandung informasi sensitif dari filename, sehingga seluruh output harus dilindungi.
+
+Sesuai permintaan pengguna, kewarganegaraan yang kosong/tidak terbaca pada KTP/SIM yang berhasil dibaca memakai fallback WNI, dengan `nationality_code=ID` dan `citizenship_source=USER_DEFAULT`. Nilai yang benar-benar terbaca memakai `citizenship_source=OCR`. Nilai atau kandidat WNA yang terbaca tetap dipertahankan; konflik WNI/WNA tetap perlu review. Field yang dinonaktifkan, dokumen gagal, dan tipe dokumen yang tidak dikenali tidak diberi fallback. Fallback menyelesaikan alasan review dari kewarganegaraan opsional saja; masalah NIK/nama/field lain dan aturan field prioritas eksplisit tetap berlaku.
+
+Fallback tidak mengubah data OCR, kandidat, atau confidence asli. `technical_results.jsonl` mencatat `field_fallbacks`, normalized_data WNI dan issue informasi `CITIZENSHIP_DEFAULTED`. Excel menambahkan kolom **Sumber Kewarganegaraan** dan catatan **fallback WNI** pada Keterangan. `summary.json` mencatat jumlah `citizenship_defaults`. WNI default adalah nilai bawaan pengguna, bukan hasil pembacaan atau verifikasi kewarganegaraan.
+
+Sesuai aturan pengguna berikutnya, RW, alamat, RT, tanggal penerbitan, jenis kelamin, dan tanggal lahir boleh kosong jika missing/invalid/ambigu, confidence di bawah batas medium (default0.80), atau confidence tidak tersedia. Nilai yang jelas tetap dipertahankan. Field tersebut dicatat dalam `field_omissions`, diekspor null, dan tidak menjadi alasan NEEDS_REVIEW. NIK/nama serta konflik field lain tetap mengikuti pemeriksaan. Raw data, kandidat, status field dan confidence asli tetap tersedia di technical result; keterangan Excel menyebut kolom yang dikosongkan.
+
+Masa berlaku dokumen KTP selalu memakai **SEUMUR HIDUP** sesuai aturan pengguna, dicatat sebagai `field_fallbacks.berlaku_hingga` dengan sumber USER_DEFAULT. JSON memakai `valid_until=null` dan `is_lifetime=true`; Excel menampilkan SEUMUR HIDUP pada kolom Berlaku Hingga. Masa berlaku SIM yang jelas tetap dari hasil baca. Nilai default bukan bukti OCR atau verifikasi masa berlaku. Summary menambahkan `ktp_lifetime_defaults`, `documents_with_omissions`, dan jumlah per-field `optional_fields_omitted`.
+
+Aturan berikutnya memperluas pengosongan jika tidak jelas ke pekerjaan, kecamatan, tempat lahir, golongan darah, tempat penerbitan, agama, kelurahan/desa, status perkawinan, provinsi, dan kabupaten/kota. Nilai yang jelas tetap dipertahankan, dan raw extraction/kandidat tetap tersimpan. Dengan demikian semua field non-prioritas selain kewarganegaraan/masa berlaku boleh kosong; NIK dan nama tetap harus lolos pemeriksaan.
+
+Masa berlaku SIM yang kosong, tidak valid/ambigu atau confidence rendah/tidak tersedia memakai fallback **dua tahun kalender dari tanggal pemrosesan**. Tanggal SIM yang jelas dipertahankan, termasuk bila tanggal yang terbaca sudah lewat. `validation_policy.processing_date` mencatat tanggal dasar, terpisah dari reference_date untuk validasi tanggal lahir. Jika tanggal dasar29 Februari dan tahun tujuan bukan kabisat, digunakan28 Februari. Fallback disimpan di `field_fallbacks.berlaku_hingga` dengan sumber USER_DEFAULT, issue INFO `SIM_VALIDITY_DEFAULTED`, dan catatan Excel; JSON memakai tanggal ISO serta is_lifetime false. Summary mencatat `sim_validity_defaults`. Ini default pengguna, bukan verifikasi atau perpanjangan resmi masa berlaku.
+
+Untuk SIM, nomor SIM menggantikan NIK sebagai field identitas prioritas; nama tetap wajib. Nomor yang kosong, ambigu, formatnya tidak valid, atau confidence-nya di bawah ambang prioritas menghasilkan NEEDS_REVIEW. Format nomor diperiksa secara heuristik: 10–16 digit ASCII dengan pemisah spasi/tanda hubung opsional, tanpa memperbaiki karakter OCR. Scan default otomatis mengaktifkan nomor SIM ketika dokumen terdeteksi sebagai SIM. Parser menerima label dengan/tanpa titik dua, nilai pada baris berikutnya, dan nomor utuh di blok data pribadi; tanggal berlaku dan nomor pada footer tidak dipakai sebagai nomor SIM. Ekspor ulang hasil lama juga menandai SIM tanpa nomor yang valid sebagai NEEDS_REVIEW. Field opsional yang kosong tetap mengikuti kebijakan di atas; READY tidak berarti semua kolom terisi.
+
+Dengan `--save-results` dan format default JSON, tiga workbook otomatis dibuat dalam folder run yang sama: `ready_result.xlsx` untuk READY, `review_result.xlsx` untuk NEEDS_REVIEW, dan `failed_result.xlsx` untuk FAILED, UNSUPPORTED, serta CANCELLED. Pembagian mengikuti status akhir setelah pemeriksaan mapper. Setiap workbook memiliki sheet **Hasil Scan** dengan kolom **Status**, **Keterangan**, **Kode Error**, **No HP Nasabah**, lokasi file, serta seluruh field hasil ekstraksi; kategori kosong tetap memiliki header. Header dibekukan dan filter tersedia. Keterangan memuat alasan review/kegagalan dan catatan bila nomor HP tidak ditemukan atau ambigu. Nilai NIK, nomor HP, RT/RW, dan teks lainnya disimpan sebagai teks Excel agar nol di depan tetap ada. `summary.json` mencatat ketiga nama file pada `excel_files` dan jumlah baris total pada `excel_records`.
+
+`phone_number` diambil dari nama file: satu nomor HP Indonesia berawalan `08`, `628`, atau `+628` (misalnya `081234567890-1.jpg` menjadi `081234567890`). Angka pendek, nomor identitas 16 digit, dan nama dengan beberapa nomor HP berbeda menghasilkan null, bukan tebakan. Nomor asli dipertahankan tanpa perubahan prefix; hanya basename yang diperiksa. JSON hasil dan JSON gagal untuk scan berikutnya juga menyertakan `phone_number`.
+
+Untuk membuat Excel dari run JSON lama tanpa OCR ulang:
+
+```sh
+python -m ktp_extractor.cli export-excel --run ./output/run_YYYYMMDD_HHMM_namafolder
+```
+
+Perintah membaca `manifest.csv`, `technical_results.jsonl`, dan `batch_summary.json`; jumlah record dan ID dokumen harus cocok. File Excel yang sudah ada tidak ditimpa. Ekspor ini memakai standard library Python dan tidak memerlukan paket tambahan. Format internal `--output-format jsonl` tetap tidak membuat Excel.
+
+Format default JSON dengan `--save-results` juga menyalin dan mengompres setiap gambar dalam `failed.json` (FAILED dan UNSUPPORTED) ke `failure-images/`, memakai pengaturan kompresi yang sama dengan review-images di bawah. File asli tetap di input. Subfolder relatif dipertahankan untuk membedakan basename yang sama. Salinan memakai permission 600, folder 700. Salinan asli dari run lama dapat diganti versi terkompres; file tujuan lain dengan isi berbeda tidak ditimpa. Gambar yang rusak/tidak dapat didekode tetap disalin utuh dan dicatat UNREADABLE. `failure_images.csv` mencatat status dan ukuran setiap salinan; `summary.json` mencatat statistik `failure_images`. Kegagalan menyimpan salinan membuat run berstatus FAILED.
+
+Untuk menyalin gambar gagal dari run lama tanpa scan ulang, gunakan:
+
+```sh
+python -m ktp_extractor.cli copy-failure-images --run ./output/run_YYYYMMDD_HHMM_namafolder
+# Bila folder input telah dipindah/diganti nama:
+python -m ktp_extractor.cli copy-failure-images --run ./output/run_YYYYMMDD_HHMM_namafolder --input ./input/2018
+```
+
+Gambar berstatus NEEDS_REVIEW (termasuk yang ditandai review tambahan oleh mapper) otomatis disalin ke `review-images/` pada finalisasi JSON dengan `--save-results`. Nama file dan struktur subfolder dipertahankan. Salinan JPEG dikompres dengan quality 75, progressive/optimized, dan sisi terpanjang maksimal 1600 piksel; PNG dioptimalkan dengan batas dimensi yang sama. Ukuran tidak diperbesar: bila hasil encoding lebih besar, salinan memakai file asli. Bila gambar tidak dapat didekode, file tetap disalin dan dicatat UNREADABLE. File sumber tetap utuh. `review_images.csv` mencatat setiap salinan beserta ukuran dan status COMPRESSED/ALREADY_SMALL/UNREADABLE; `summary.json` mencatat jumlah dan penghematan ukuran. Salinan ini untuk pemeriksaan manual; OCR tetap memakai sumber asli.
+
+Untuk hasil scan lama tanpa OCR ulang:
+
+```sh
+python -m ktp_extractor.cli copy-review-images --run ./output/run_YYYYMMDD_HHMM_namafolder --input ./input/2018
+```
+
+Hasil berstatus READY otomatis disalin dan dikompres ke `success-images/` saat finalisasi JSON dengan `--save-results`. Field yang menyebabkan review tambahan dari mapper tetap masuk review-images. Pengaturan, format, nama file, struktur subfolder, dan aturan ukuran mengikuti review-images: JPEG quality75, sisi terpanjang maksimal1600, PNG optimize, simpan asli jika hasil encoding lebih besar/tidak terbaca. `success_images.csv` mencatat ukuran/status per file dan `summary.json` menyimpan statistik `success_images`. Untuk run lama tanpa scan ulang:
+
+```sh
+python -m ktp_extractor.cli copy-success-images --run ./output/run_YYYYMMDD_HHMM_namafolder --input ./input/2018
+```
 
 NIK/RT/RW string mempertahankan leading zero. NIK invalid/ambigu diekspor null, kandidat asli tetap di technical result. Gender MALE/FEMALE; blood type A/B/AB/O atau null. Tanggal kalender valid memakai ISO YYYY-MM-DD. WNI memberi nationality_code ID; WNA hanya mendapat country code bila negara eksplisit dikenali oleh local alias mapping, selainnya null. Tidak ada inference dari NIK/nama/wilayah.
 
 SEUMUR HIDUP -> valid_until null/is_lifetime true; tanggal berlaku -> ISO/false; tidak terbaca -> null/null. Tempat/tanggal penerbitan berasal dari bukti footer kanan bawah relatif, tidak disalin dari header/city atau tanggal lahir/berlaku. Layout ambigu atau tanpa bounding box dapat menghasilkan issued_in/issued_at null.
 
-Saat graceful cancellation, hasil valid parsial dipublikasikan sebagai `results.partial.json` dan `failed.partial.json`; summary.json menyatakan CANCELLED. Temporary array ditulis incremental dan dipublikasikan secara atomic setelah ditutup valid, tanpa trailing comma. Tidak menampung seluruh hasil OCR di memory. Hard shutdown tetap dapat meninggalkan temporary file; belum ada crash recovery antar-sesi.
+Saat graceful cancellation, hasil parsial dipublikasikan sebagai `results.partial.json`, `failed.partial.json`, `ready_result.partial.xlsx`, `review_result.partial.xlsx`, dan `failed_result.partial.xlsx`; summary.json menyatakan CANCELLED. File yang dibatalkan tercantum pada workbook failed. Temporary output ditulis incremental dan dipublikasikan setelah ditutup valid. Tidak menampung seluruh hasil OCR di memory. Hard shutdown tetap dapat meninggalkan temporary file; belum ada crash recovery antar-sesi.
 
 Contoh membaca hasil, tanpa mencetak nilai identitas:
 
@@ -148,7 +207,7 @@ Contoh membaca hasil, tanpa mencetak nilai identitas:
 import json
 from pathlib import Path
 
-run = Path("output/run_<UTC>_<random>")  # ganti dengan run ID aktual
+run = Path("output/run_YYYYMMDD_HHMM_namafolder")  # ganti dengan run ID aktual
 with (run / "results.json").open(encoding="utf-8") as stream:
     records = json.load(stream)
 print("Jumlah record:", len(records))

@@ -1,6 +1,18 @@
 # Data Validation & Confidence Scoring — Tahap 2
 
+## Fallback kewarganegaraan sesuai permintaan pengguna
+
+Untuk KTP/SIM dengan OCR sukses, field kewarganegaraan aktif yang missing/invalid/ambiguous memakai nilai default WNI. Raw extraction, kandidat, confidence dan observed field status tetap asli; nilai WNI ada di normalized_data dan `field_fallbacks.kewarganegaraan={value:WNI,source:USER_DEFAULT}`. Issue `CITIZENSHIP_DEFAULTED` bersifat INFO dan tidak meminta review. Issue dari kewarganegaraan opsional tidak lagi menjadi alasan review; issue field lain tetap berlaku. Jika kewarganegaraan dikonfigurasi sebagai field prioritas eksplisit, bukti hasil baca tetap wajib untuk READY.
+
+Nilai/kandidat WNA yang terbaca tidak ditimpa WNI, termasuk konflik WNI/WNA. Dokumen gagal/tipe tidak dikenal dan field nonaktif tidak diberi default. Mapper mengekspor WNI/ID dengan `citizenship_source=USER_DEFAULT`; nilai kewarganegaraan yang terbaca memakai OCR. Excel menampilkan sumber dan catatan fallback. Ini nilai bawaan pengguna, bukan penambahan bukti OCR atau verifikasi kewarganegaraan. `summary.json` menghitung `citizenship_defaults`.
+
 ## Arsitektur dan compatibility
+
+Perluasan aturan pengguna menambahkan pekerjaan, kecamatan, tempat lahir, golongan darah, tempat penerbitan, agama, kelurahan/desa, status perkawinan, provinsi, dan kabupaten/kota ke `field_omissions` bila tidak jelas. Masa berlaku SIM yang tidak jelas diberi fallback dua tahun kalender dari `processing_date` (default tanggal lokal saat validator dibuat), bukan reference_date historis. Tanggal29 Februari menjadi28 Februari bila tahun tujuan tidak kabisat. Tanggal SIM yang jelas tetap, KTP tetap lifetime. Metadata fallback berisi tanggal ISO/USER_DEFAULT; `SIM_VALIDITY_DEFAULTED` tidak meminta review. Confidence, kandidat dan data asli tidak dimutasi. Tidak ada perubahan pemeriksaan NIK/nama.
+
+Aturan output pengguna juga mengizinkan `rw`, `alamat`, `rt`, `tanggal_penerbitan`, `jenis_kelamin`, dan `tanggal_lahir` dikosongkan jika missing/invalid/ambiguous atau confidence rendah/tidak tersedia. Pengamatan asli tetap, field dicatat di `field_omissions` dan normalized_data null; issue field tersebut tidak memicu review, dan mapper tidak menambahkan EXPORT_FIELD_SUPPRESSED untuk pengosongan yang disengaja. Nilai yang jelas dipertahankan. Issue NIK/nama dan field lain tetap berlaku. `OPTIONAL_FIELD_OMITTED` bersifat INFO.
+
+Untuk KTP dengan OCR sukses, masa berlaku bisnis selalu SEUMUR HIDUP, termasuk jika OCR masa berlaku tidak diaktifkan. `field_fallbacks.berlaku_hingga` mencatat USER_DEFAULT dan `KTP_LIFETIME_DEFAULTED` bersifat INFO. JSON memakai valid_until null/is_lifetime true; Excel menampilkan SEUMUR HIDUP. Masa berlaku SIM yang jelas tetap mengikuti pengamatan asli. Observed quality/status field tidak diubah untuk menampilkan nilai default sebagai hasil OCR.
 
 Alur CLI extract: existing image load/EXIF/preprocess -> Apple Vision Accurate/id-ID -> existing KTPParser -> ExtractionResult -> FieldValidator -> ConfidenceScorer -> QualityAssessor -> ReviewClassifier -> ValidationResult. Request Vision tetap satu kali per gambar dan diinisialisasi sekali per engine instance. Validation sendiri tidak mengimpor atau memanggil engine, image loader, external lookup, database atau AI model.
 

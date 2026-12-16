@@ -2,19 +2,20 @@
 from datetime import date, datetime
 from pathlib import Path
 import re
-from ktp_extractor.parsers.normalizer import DATE_PATTERN
+from ktp_extractor.parsers.normalizer import DATE_PATTERN, valid_sim_number
+from ktp_extractor.models.validation_result import OPTIONAL_OUTPUT_FIELDS
 
 FIELD_MAPPING = {
-    'nik': 'nik', 'nama_lengkap': 'name', 'tempat_lahir': 'birthplace', 'tanggal_lahir': 'birthdate',
+    'nik': 'nik', 'no_sim': 'no_sim', 'nama_lengkap': 'name', 'tempat_lahir': 'birthplace', 'tanggal_lahir': 'birthdate',
     'jenis_kelamin': 'gender', 'golongan_darah': 'blood_type', 'alamat': 'address', 'rt': 'rt', 'rw': 'rw',
     'kelurahan_desa': 'village', 'kecamatan': 'district', 'kabupaten_kota': 'city', 'provinsi': 'province',
     'agama': 'religion', 'status_perkawinan': 'marital_status', 'pekerjaan': 'occupation',
     'kewarganegaraan': 'citizenship', 'berlaku_hingga': 'valid_until',
     'tempat_penerbitan': 'issued_in', 'tanggal_penerbitan': 'issued_at',
 }
-OUTPUT_FIELDS = ('source_file', 'document_type', 'status', 'nik', 'name', 'birthplace', 'birthdate', 'gender', 'blood_type',
+OUTPUT_FIELDS = ('source_file', 'phone_number', 'document_type', 'status', 'nik', 'no_sim', 'name', 'birthplace', 'birthdate', 'gender', 'blood_type',
     'address', 'rt', 'rw', 'village', 'district', 'city', 'province', 'religion', 'marital_status',
-    'occupation', 'citizenship', 'nationality_code', 'valid_until', 'is_lifetime', 'issued_in', 'issued_at')
+    'occupation', 'citizenship', 'citizenship_source', 'nationality_code', 'valid_until', 'is_lifetime', 'issued_in', 'issued_at')
 # Conservative local aliases; unsupported country spellings/codes remain null.
 COUNTRIES = {'INDONESIA': 'ID', 'MALAYSIA': 'MY', 'SINGAPURA': 'SG', 'SINGAPORE': 'SG',
     'JEPANG': 'JP', 'JAPAN': 'JP', 'AUSTRALIA': 'AU', 'AMERIKA SERIKAT': 'US',
@@ -45,16 +46,42 @@ def clean_string(value) -> str | None:
     return value.strip() or None if isinstance(value, str) else None
 
 
+def phone_from_filename(source_file: str) -> str | None:
+    """Keep one unambiguous Indonesian mobile number, never an ID or copy suffix."""
+    candidates = set(re.findall(r'(?<![0-9])(?:08[0-9]{7,11}|\+?628[0-9]{7,11})(?![0-9])',
+                                Path(source_file).stem))
+    return next(iter(candidates)) if len(candidates) == 1 else None
+
+
 class GMVOutputMapper:
     def map(self, payload: dict, source_file: str) -> tuple[dict, list[dict]]:
         result = dict.fromkeys(OUTPUT_FIELDS)
         result['source_file'] = Path(source_file).name
+        result['phone_number'] = phone_from_filename(source_file)
         result['document_type'] = {'ktp': 'KTP', 'sim': 'SIM'}.get(str(payload.get('document_type', '')).lower())
         data = payload.get('data', {})
         metadata = payload.get('field_results', {})
         warnings = payload.get('warnings', [])
+        citizenship_defaulted = payload.get('field_fallbacks',{}).get('kewarganegaraan') == {
+            'value':'WNI','source':'USER_DEFAULT'}
+        omissions=set(payload.get('field_omissions',[])) & set(OPTIONAL_OUTPUT_FIELDS)
+        lifetime_defaulted = result['document_type'] == 'KTP' and payload.get('field_fallbacks',{}).get('berlaku_hingga') == {
+            'value':'SEUMUR HIDUP','source':'USER_DEFAULT'}
+        expiry_fallback=payload.get('field_fallbacks',{}).get('berlaku_hingga') or {}
+        sim_default=iso_date(expiry_fallback.get('value')) if result['document_type'] == 'SIM' and expiry_fallback.get('source') == 'USER_DEFAULT' else None
         suppressed = [];eligible = set()
         for internal, output in FIELD_MAPPING.items():
+            if internal in omissions:
+                continue
+            if internal == 'berlaku_hingga' and lifetime_defaulted:
+                result[output]='SEUMUR HIDUP'
+                continue
+            if internal == 'berlaku_hingga' and sim_default is not None:
+                result[output]=sim_default
+                continue
+            if internal == 'kewarganegaraan' and citizenship_defaulted:
+                result[output] = 'WNI'
+                continue
             value = data.get(internal)
             state = metadata.get(internal, {}).get('status')
             conflicting = len({str(v) for v in payload.get('field_candidates', {}).get(internal, [])}) > 1
@@ -67,6 +94,8 @@ class GMVOutputMapper:
             eligible.add(internal)
             result[output] = clean_string(value)
         for internal, output in (('tanggal_lahir', 'birthdate'), ('tanggal_penerbitan', 'issued_at')):
+            if internal in omissions:
+                continue
             if internal in eligible and data.get(internal) is not None:
                 # Date objects are accepted only when no invalid/ambiguous metadata suppressed them.
                 if metadata.get(internal, {}).get('status') not in {'invalid', 'ambiguous'}:
@@ -75,6 +104,8 @@ class GMVOutputMapper:
                 suppressed.append({'field': internal, 'code': 'EXPORT_FIELD_SUPPRESSED'})
         if result['nik'] is not None and not re.fullmatch(r'[0-9]{16}', result['nik']):
             result['nik'] = None;suppressed.append({'field': 'nik', 'code': 'EXPORT_FIELD_SUPPRESSED'})
+        if result['no_sim'] is not None and not valid_sim_number(result['no_sim']):
+            result['no_sim'] = None;suppressed.append({'field': 'no_sim', 'code': 'EXPORT_FIELD_SUPPRESSED'})
         result['gender'] = {'LAKI-LAKI': 'MALE', 'PRIA': 'MALE', 'PEREMPUAN': 'FEMALE', 'WANITA': 'FEMALE'}.get((result['gender'] or '').upper())
         result['blood_type'] = (result['blood_type'] or '').upper() or None
         if result['blood_type'] not in {'A', 'B', 'AB', 'O'}:result['blood_type'] = None
@@ -89,6 +120,8 @@ class GMVOutputMapper:
             result['nationality_code'] = COUNTRIES.get(country)
         else:
             result['citizenship'] = None
+        if result['citizenship'] is not None:
+            result['citizenship_source'] = 'USER_DEFAULT' if citizenship_defaulted else 'OCR'
         expiry = result['valid_until']
         if expiry and expiry.upper() == 'SEUMUR HIDUP':
             result['valid_until'] = None;result['is_lifetime'] = True
@@ -98,11 +131,32 @@ class GMVOutputMapper:
             result['valid_until'] = None
             if expiry:suppressed.append({'field': 'berlaku_hingga', 'code': 'EXPORT_FIELD_SUPPRESSED'})
         raw_status = str(payload.get('validation_status', '')).upper()
+        if result['document_type'] == 'SIM' and result['no_sim'] is None:
+            suppressed.append({'field': 'no_sim', 'code': 'MISSING_PRIORITY_FIELD'})
         if suppressed or raw_status == 'NEEDS_REVIEW':
             result['status'] = 'NEEDS_REVIEW'
         elif raw_status == 'READY':
             result['status'] = 'READY'
         return result, suppressed
+
+
+def map_batch_result(result) -> tuple[dict, list[dict]]:
+    """Use the same disposition for JSON and Excel, including terminal failures."""
+    payload = result.structured or {}
+    row, issues = GMVOutputMapper().map(payload, result.source_file)
+    error = None
+    if result.job_status == 'CANCELLED':
+        row['status'] = 'CANCELLED';error = result.error_code or 'CANCELLED'
+    elif result.validation_status == 'UNSUPPORTED' or payload.get('document_type') == 'non_ktp':
+        row['status'] = 'UNSUPPORTED';error = 'UNSUPPORTED_DOCUMENT'
+    elif result.job_status == 'FAILED' or result.validation_status == 'FAILED':
+        row['status'] = 'FAILED';error = result.error_code or 'OCR_ERROR'
+    elif payload.get('document_type') not in {'ktp', 'sim'}:
+        row['status'] = 'FAILED';error = 'DOCUMENT_TYPE_UNKNOWN'
+    else:
+        row['status'] = 'NEEDS_REVIEW' if result.validation_status != 'READY' or issues else 'READY'
+        validate_record(row)
+    return {**row, 'error_code': error}, issues
 
 
 def validate_record(record: dict) -> None:
@@ -118,12 +172,18 @@ def validate_record(record: dict) -> None:
     if not source or Path(source).name != source:raise ValueError('INVALID_EXPORT_SCHEMA')
     if record['document_type'] not in {None, 'KTP', 'SIM'}:raise ValueError('INVALID_EXPORT_SCHEMA')
     if record['status'] not in {None, 'READY', 'NEEDS_REVIEW'}:raise ValueError('INVALID_EXPORT_SCHEMA')
+    if record['phone_number'] is not None and not re.fullmatch(r'(?:08[0-9]{7,11}|\+?628[0-9]{7,11})', record['phone_number']):
+        raise ValueError('INVALID_EXPORT_SCHEMA')
     if record['nik'] is not None and not re.fullmatch(r'[0-9]{16}',record['nik']):raise ValueError('INVALID_EXPORT_SCHEMA')
     for key in ('birthdate','valid_until','issued_at'):
         if record[key] is not None and (iso_date(record[key]) != record[key]):raise ValueError('INVALID_EXPORT_SCHEMA')
     if record['gender'] not in {None,'MALE','FEMALE'}:raise ValueError('INVALID_EXPORT_SCHEMA')
     if record['blood_type'] not in {None,'A','B','AB','O'}:raise ValueError('INVALID_EXPORT_SCHEMA')
     if record['citizenship'] not in {None,'WNI','WNA'}:raise ValueError('INVALID_EXPORT_SCHEMA')
+    if record['citizenship_source'] not in {None,'OCR','USER_DEFAULT'}:raise ValueError('INVALID_EXPORT_SCHEMA')
+    if (record['citizenship'] is None) != (record['citizenship_source'] is None):raise ValueError('INVALID_EXPORT_SCHEMA')
+    if record['citizenship_source'] == 'USER_DEFAULT' and (record['citizenship'] != 'WNI' or record['nationality_code'] != 'ID'):
+        raise ValueError('INVALID_EXPORT_SCHEMA')
     if record['nationality_code'] is not None and not re.fullmatch(r'[A-Z]{2}',record['nationality_code']):raise ValueError('INVALID_EXPORT_SCHEMA')
     if record['is_lifetime'] is True and record['valid_until'] is not None:raise ValueError('INVALID_EXPORT_SCHEMA')
     if record['is_lifetime'] is False and record['valid_until'] is None:raise ValueError('INVALID_EXPORT_SCHEMA')

@@ -8,7 +8,10 @@ from uuid import uuid4
 from ktp_extractor.batch.result_writer import BatchResultWriter, JSONLResultWriter, TechnicalCSV
 from ktp_extractor.models.batch_result import BatchResult
 from ktp_extractor.utils.storage import write_private
-from .mapper import GMVOutputMapper, validate_record
+from .mapper import map_batch_result
+from .excel import export_run_excel
+from .failure_images import compress_failure_images
+from .review_images import copy_review_images, copy_success_images
 
 
 class IncrementalJSONArray:
@@ -73,37 +76,39 @@ class JSONExportWriter(BatchResultWriter):
         self.technical = JSONLResultWriter(directory/'technical_results.jsonl', flush_interval_seconds)
         self.manifest = TechnicalCSV(directory/'manifest.csv', ['document_id','source_file','relative_path',
             'output_file','output_index','validation_status','requires_review','export_issue_codes'])
-        self.directory = directory;self.mapper = GMVOutputMapper();self.written = 0;self.counts = Counter()
+        self.directory = directory;self.written = 0;self.counts = Counter()
+        self.omitted_fields = Counter()
         self.input_path = input_path
         self.closed = False
 
     def write(self, result: BatchResult) -> None:
         if not result.source_file or result.relative_path is None:raise ValueError('SOURCE_CONTEXT_REQUIRED')
-        output_file = None;index = None;issues = []
-        payload = result.structured or {}
-        if result.job_status == 'CANCELLED':
+        output_file = None;index = None
+        mapped, issues = map_batch_result(result)
+        status = mapped['status']
+        if status == 'CANCELLED':
             self.counts['cancelled'] += 1
-        elif result.validation_status == 'UNSUPPORTED' or payload.get('document_type') == 'non_ktp':
+        elif status in {'FAILED', 'UNSUPPORTED'}:
             output_file = 'failed.json';index = self.failed.count
-            self.failed.append({'source_file': result.source_file, 'status': 'UNSUPPORTED', 'error_code': 'UNSUPPORTED_DOCUMENT'})
-            self.counts['unsupported'] += 1
-        elif result.job_status == 'FAILED' or result.validation_status == 'FAILED':
-            output_file = 'failed.json';index = self.failed.count
-            self.failed.append({'source_file': result.source_file, 'status': 'FAILED', 'error_code': result.error_code or 'OCR_ERROR'})
-            self.counts['failed'] += 1
-        elif payload.get('document_type') not in {'ktp', 'sim'}:
-            output_file = 'failed.json';index = self.failed.count
-            self.failed.append({'source_file': result.source_file, 'status': 'FAILED', 'error_code': 'DOCUMENT_TYPE_UNKNOWN'})
-            self.counts['failed'] += 1
+            self.failed.append({key:mapped[key] for key in ('source_file','phone_number','status','error_code')})
+            self.counts[status.lower()] += 1
         else:
             output_file = 'results.json';index = self.results.count
-            mapped, issues = self.mapper.map(payload, result.source_file)
-            is_review = result.validation_status != 'READY' or bool(issues)
-            mapped['status'] = 'NEEDS_REVIEW' if is_review else 'READY'
-            validate_record(mapped)
-            self.results.append(mapped)
+            self.results.append({key:value for key,value in mapped.items() if key != 'error_code'})
             self.counts['extracted'] += 1
-            self.counts['needs_review' if is_review else 'ready'] += 1
+            self.counts[status.lower()] += 1
+            if mapped['citizenship_source'] == 'USER_DEFAULT':self.counts['citizenship_defaults'] += 1
+            payload=result.structured or {}
+            if mapped['document_type'] == 'KTP' and payload.get('field_fallbacks',{}).get('berlaku_hingga') == {
+                    'value':'SEUMUR HIDUP','source':'USER_DEFAULT'}:
+                self.counts['ktp_lifetime_defaults'] += 1
+            expiry_fallback=payload.get('field_fallbacks',{}).get('berlaku_hingga') or {}
+            if (mapped['document_type'] == 'SIM' and mapped['valid_until'] is not None and
+                    expiry_fallback.get('source') == 'USER_DEFAULT' and expiry_fallback.get('value') == mapped['valid_until']):
+                self.counts['sim_validity_defaults'] += 1
+            if payload.get('field_omissions'):
+                self.counts['documents_with_omissions'] += 1
+                self.omitted_fields.update(payload['field_omissions'])
         self.technical.write(result)
         self.manifest.write({'document_id':result.document_id,'source_file':result.source_file,
             'relative_path':result.relative_path,'output_file':output_file,'output_index':index,
@@ -127,6 +132,10 @@ class JSONExportWriter(BatchResultWriter):
         partial = summary['status'] != 'COMPLETED'
         results = self.results.finalize(partial)
         failures = self.failed.finalize(partial)
+        excel, excel_records = export_run_excel(self.directory, partial, self.written)
+        failure_images = compress_failure_images(self.directory, Path(self.input_path)) if self.input_path else None
+        review_images = copy_review_images(self.directory, Path(self.input_path)) if self.input_path else None
+        success_images = copy_success_images(self.directory, Path(self.input_path)) if self.input_path else None
         elapsed = monotonic()-started_at if started_at is not None else summary['performance']['elapsed_seconds']
         performance=summary['performance'];processed=summary['summary']['processed']
         performance['elapsed_seconds']=elapsed
@@ -138,7 +147,19 @@ class JSONExportWriter(BatchResultWriter):
             **{name:self.counts[name] for name in ('extracted','ready','needs_review','failed','unsupported','cancelled')},
             'duration_seconds':elapsed,'images_per_second':counts['processed']/elapsed if elapsed else None,
             'workers':summary['workers'],'status':summary['status'],
-            'results_file':results.name,'failed_file':failures.name,'records_written':self.written,
+            'results_file':results.name,'failed_file':failures.name,
+            'excel_files':{category:path.name for category,path in excel.items()},
+            'excel_records':excel_records,'records_written':self.written,
+            'failure_images_directory':'failure-images',
+            'failure_images_copied':failure_images['images_copied'] if failure_images else 0,
+            'failure_images':failure_images,
+            'review_images_directory':'review-images','review_images':review_images,
+            'success_images_directory':'success-images','success_images':success_images,
+            'citizenship_defaults':self.counts['citizenship_defaults'],
+            'ktp_lifetime_defaults':self.counts['ktp_lifetime_defaults'],
+            'sim_validity_defaults':self.counts['sim_validity_defaults'],
+            'documents_with_omissions':self.counts['documents_with_omissions'],
+            'optional_fields_omitted':dict(self.omitted_fields),
             'pending':counts['pending']}
         write_private(self.directory/'summary.json',json.dumps(flat,indent=2,allow_nan=False)+'\n')
         return flat

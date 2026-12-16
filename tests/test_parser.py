@@ -119,6 +119,7 @@ def test_conflicts(ocr):
     ocr.lines.append(OCRLine("NIK: 0000000000000001",.99,[[40,680],[950,680],[950,704],[40,704]]))
     result = parse(ocr)
     assert result.data.nik is None
+    assert result.data.no_sim is None
     assert "MULTIPLE_FIELD_CANDIDATES" in codes(result)
     assert result.status == "needs_review"
 
@@ -126,7 +127,8 @@ def test_conflicts(ocr):
 def test_priority_missing(ocr):
     ocr.lines = [line for line in ocr.lines if not line.text.startswith("NIK")]
     result = parse(ocr)
-    assert result.data.nik is None and "nik" in result.missing_fields
+    assert result.data.nik is None
+    assert result.data.no_sim is None and "nik" in result.missing_fields
     assert result.status == "needs_review"
 
 
@@ -211,6 +213,7 @@ def test_sim_extraction_and_validation():
     )
     assert result.document_type == "sim"
     assert result.data.nik is None
+    assert result.data.no_sim == "1219170903015"
     assert result.data.nama_lengkap == "WANTO PHANG"
     assert result.data.jenis_kelamin == "LAKI-LAKI"
     assert result.data.rt == "05"
@@ -228,6 +231,7 @@ def test_sim_extraction_and_validation():
     assert not issues
     assert mapped["document_type"] == "SIM"
     assert mapped["status"] == "READY"
+    assert mapped["no_sim"] == "1219170903015"
     assert mapped["name"] == "WANTO PHANG"
     assert mapped["gender"] == "MALE"
     assert mapped["birthdate"] == "1964-07-26"
@@ -353,6 +357,7 @@ def test_ocr_failure_with_partial_lines_is_not_extracted(ocr):
     result=parse(ocr)
     assert result.status == "failed"
     assert result.data.nik is None
+    assert result.data.no_sim is None
     assert "engine_failure_private_value" not in str(result.safe_summary())
 
 

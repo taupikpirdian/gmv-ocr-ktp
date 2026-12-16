@@ -6,6 +6,7 @@ from datetime import date
 @dataclass
 class KTPData:
     nik: str | None = None
+    no_sim: str | None = None
     nama_lengkap: str | None = None
     tempat_lahir: str | None = None
     tanggal_lahir: date | str | None = None
@@ -34,4 +35,11 @@ class KTPData:
 
 ALL_FIELDS = tuple(f.name for f in fields(KTPData))
 DEFAULT_FIELDS = tuple(name for name in ALL_FIELDS if name not in
-                       {"golongan_darah", "agama", "status_perkawinan", "berlaku_hingga", "tempat_penerbitan", "tanggal_penerbitan"})
+                       {"no_sim", "golongan_darah", "agama", "status_perkawinan", "berlaku_hingga", "tempat_penerbitan", "tanggal_penerbitan"})
+
+
+def document_priority_fields(fields: tuple[str, ...], document_type: str) -> tuple[str, ...]:
+    """SIM uses its own identifier in place of the KTP's NIK."""
+    if document_type == 'sim':
+        return tuple(dict.fromkeys(('no_sim', *(name for name in fields if name != 'nik'))))
+    return fields

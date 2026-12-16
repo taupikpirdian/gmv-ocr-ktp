@@ -1,5 +1,11 @@
 # Batch Processing — Tahap 3
 
+Hasil READY juga disalin terkompres ke `success-images/` saat finalisasi JSON dengan `--save-results`, memakai pengaturan yang sama dengan review-images. Item dengan review tambahan dari mapper tetap di review-images. `success_images.csv` menyimpan lokasi/ukuran/status kompresi dan `summary.json` mencatat `success_images_directory` serta `success_images`. Untuk run lama: `python -m ktp_extractor.cli copy-success-images --run <folder_run> [--input <folder_input_sekarang>]`.
+
+Salinan `failure-images/` juga dikompres memakai pengaturan review-images (JPEG quality75, sisi maksimal1600, PNG optimize). File sumber tetap utuh. `copy-failure-images` dapat mengompres salinan asli dari run lama; tujuan yang sudah berisi data lain tidak ditimpa. Gambar yang tidak dapat didekode tetap disalin utuh dengan status UNREADABLE. `failure_images.csv` mencatat ukuran/status per file dan `summary.json` menyimpan statistik `failure_images`.
+
+Saat copy, `failure-images/` dan `review-images/` dibagi ke `batch-001/`, `batch-002/`, dan seterusnya, maksimal 20 gambar per batch pada masing-masing kategori. Urutan mengikuti manifest; gambar kategori lain tidak ikut dihitung. Nama file dan subfolder relatif input dipertahankan di dalam batch. CSV mencatat lokasi tujuan lengkap, misalnya `review-images/batch-002/pelanggan/foto.jpg`. Menjalankan ulang copy memperbarui CSV ke lokasi baru; salinan lama di luar folder batch tidak dihapus otomatis.
+
 Batch menggunakan Apple Vision Accurate, strict `id-ID`, parser dan validator existing. Default satu worker, queue 32, limit development 100. Tidak ada Paddle, database, persistent queue, production deduplication atau resume antar-sesi. READY adalah pemeriksaan otomatis awal, bukan human verification atau izin import.
 
 ## Pemakaian
@@ -58,7 +64,13 @@ Progress memakai actual terminal outcomes; processed=READY+NEEDS_REVIEW+FAILED+U
 
 ## Retry dan error isolation
 
-Retry hanya TEMPORARY_IMAGE_READ_ERROR (errno transient), TEMPORARY_OCR_ERROR (termasuk timeout native yang dikenali), TEMPORARY_RESOURCE_PRESSURE, WORKER_TERMINATED, TASK_TIMEOUT. Unknown exceptions tidak diasumsikan transient. Missing/corrupt/unsupported-format/dependency/init errors tidak diulang; unsupported document, missing field, invalid NIK, low confidence dan NEEDS_REVIEW tidak menyebabkan OCR ulang. Tidak ada fallback engine atau preprocessing otomatis.
+Retry hanya TEMPORARY_IMAGE_READ_ERROR (errno transient), TEMPORARY_OCR_ERROR (termasuk timeout native yang dikenali), TEMPORARY_RESOURCE_PRESSURE, WORKER_TERMINATED, TASK_TIMEOUT. Unknown exceptions tidak diasumsikan transient. Missing/corrupt/unsupported-format/dependency/init errors tidak diulang; unsupported document, missing field, invalid NIK, low confidence dan NEEDS_REVIEW tidak menyebabkan OCR ulang. Tidak ada fallback engine atau pengulangan OCR dengan preprocessing lain.
+
+Sebelum OCR, preprocessing melakukan orientasi EXIF lalu pelurusan piksel (`deskew: true`) jika kemiringan 3–25° terdeteksi dengan cukup konsisten. Sudut kecil, bukti garis lemah, atau transformasi yang tidak aman dibiarkan utuh. Seluruh bingkai dipertahankan dengan kanvas tambahan; sumber dan salinan arsip terkompresi tidak diganti oleh gambar hasil normalisasi. Normalisasi tidak memulihkan teks yang buram, terhapus, atau kartu yang tertekuk. Rotasi 90/180° tanpa EXIF belum ditangani tahap ini.
+
+Koreksi perspektif tersedia lewat `preprocessing.perspective: true`, tetapi default `false`: uji OCR lokal menemukan perubahan nama yang salah pada salah satu kontrol. Pelurusan sudut kecil di bawah 3° juga dinonaktifkan berdasarkan perbandingan tersebut. Perspektif hanya diterapkan bila terdeteksi satu batas kartu yang sesuai dan transformasi aman; beberapa kartu dalam satu gambar tidak dipotong menjadi satu kartu. Untuk mematikan seluruh normalisasi geometri, set `deskew: false` dan `perspective: false`. Tahap ini tetap menggunakan satu inferensi OCR per gambar.
+
+Uji lokal 16 Desember 2026 dengan default akhir: 530 gambar review dan 100 kontrol READY dari run `run_20261216_1119_2018`. Seluruh kontrol tetap READY dengan NIK/nama/jenis dokumen sama; hanya 4 kontrol memenuhi syarat pelurusan akhir, sehingga pengujian ini bukan jaminan akurasi umum. Status review turun menjadi 527. Pemeriksaan visual tiga perpindahan READY menemukan dua identitas terbaca sesuai gambar dan satu nama masih tercampur dari beberapa dokumen dalam satu foto. Karena itu penurunan status review tidak boleh dianggap bukti ketepatan identitas. Output utama run sebelumnya tidak diganti oleh eksperimen ini; untuk gambar berisi beberapa dokumen, normalisasi tidak menyelesaikan pemisahan identitas.
 
 Worker exception/traceback/path tidak dicetak. ExtractionResult mempunyai optional safe `processing_error_code` untuk membedakan kegagalan teknis; warning parser/validator lama tetap dipertahankan. Per-gambar failure tidak menghentikan gambar lain. Coordinator/storage fatal menghentikan submission untuk menjaga integritas.
 
@@ -67,7 +79,7 @@ Worker exception/traceback/path tidak dicetak. ExtractionResult mempunyai option
 Setiap run memakai UTC timestamp + random suffix dalam directory700 baru:
 
 ```text
-output/batch/run_<UTC>_<random>/
+output/batch/run_YYYYMMDD_HHMM_namafolder/
   run_config.json
   batch_summary.json
   batch_report.md
@@ -107,6 +119,14 @@ Tahap4 (persistent storage/recovery) memerlukan persetujuan terpisah. Production
 ## Perubahan Tahap 3.1 — output aktif
 
 Default `--save-results` sekarang menghasilkan JSON Array bisnis melalui mapper terpisah: `results.json`, `failed.json`, `summary.json`. Seluruh key selalu tersedia, field disabled/ambigu menjadi null. JSONL internal lama masih dapat dipilih dengan `--output-format jsonl`; default tanpa --save-results tetap summary-only.
+
+Format JSON juga otomatis membuat tiga workbook: `ready_result.xlsx` (READY), `review_result.xlsx` (NEEDS_REVIEW), dan `failed_result.xlsx` (FAILED, UNSUPPORTED, CANCELLED). Pembagian mengikuti status akhir dari mapper, termasuk review tambahan saat ekspor. Setiap file mendapat tepat satu baris dalam salah satu workbook; kategori kosong tetap mempunyai header. Excel memuat status, keterangan, kode error, semua field ekstraksi, relative path, dan No HP Nasabah dari basename gambar. Nomor berawalan 08/628/+628 dipertahankan sebagai teks; suffix salinan seperti -1 diabaikan. Jika tidak ditemukan satu nomor yang jelas, kolom kosong disertai catatan. `phone_number` juga ditambahkan ke JSON bisnis dan failed JSON. Nomor identitas 16 digit tidak diperlakukan sebagai nomor HP.
+
+Folder run mengikuti `run_YYYYMMDD_HHMM_namafolder` memakai jam lokal dan basename input (spasi menjadi underscore); tabrakan nama mendapat suffix numerik. Format JSON dengan `--save-results` menyalin semua gambar FAILED/UNSUPPORTED dalam manifest ke `failure-images/` saat finalisasi, termasuk run parsial. Struktur relative path dipertahankan, sumber tidak diubah, folder700/file600. Kegagalan menyalin menggagalkan finalisasi; salinan existing dengan isi berbeda tidak ditimpa. `summary.json` mencatat `failure_images_directory` dan `failure_images_copied`. Untuk run lama: `python -m ktp_extractor.cli copy-failure-images --run <folder_run> [--input <folder_input_sekarang>]`.
+
+Gambar sukses yang NEEDS_REVIEW atau memerlukan review tambahan dari mapper disalin ke `review-images/` dan dikompres sebelum disimpan. Nama/path dan format asli dipertahankan. Batas sisi1600, JPEG quality75 optimized/progressive, PNG optimize/compress_level9. Jika encoding tidak lebih kecil, gunakan salinan asli (ALREADY_SMALL); gambar yang tidak dapat didekode tetap disalin dengan status UNREADABLE. Tidak ada perubahan pada sumber. Semua gambar review tetap tercakup, dengan permission folder700/file600. `review_images.csv` menyimpan relative path dan ukuran/status kompresi tiap gambar; summary mencatat `review_images_directory` serta statistik `review_images`. Run lama: `python -m ktp_extractor.cli copy-review-images --run <folder_run> [--input <folder_input_sekarang>]`.
+
+Workbook ditulis streaming tanpa dependency tambahan, header dibekukan dan tersedia filter. Seluruh cell data bertipe teks, termasuk NIK dan nomor HP. Excel dibentuk dari manifest + technical JSONL setelah writer ditutup, dengan pemeriksaan kesamaan ID dan jumlah record total ketiga workbook. `summary.json` menyimpan nama file pada `excel_files` (ready/review/failed), serta total baris pada `excel_records`. Saat run tidak COMPLETED, masing-masing nama memakai suffix `.partial.xlsx`. Run JSON lama dapat dikonversi tanpa scan ulang menggunakan `python -m ktp_extractor.cli export-excel --run <folder_run>`; output existing ditolak. Mode JSONL internal tidak membuat Excel.
 
 JSON Array ditulis incremental ke temporary file600, ditutup tanpa trailing comma, fsync, lalu atomic rename dalam private unique run directory. Pembatalan graceful memakai results.partial.json/failed.partial.json. Tidak ada persistent crash recovery. Hasil paralel mengikuti urutan completion, bukan janji urutan scanner; manifest.csv menyimpan zero-based output_index dan relative path agar duplikasi basename dapat ditelusuri.
 

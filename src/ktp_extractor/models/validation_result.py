@@ -4,10 +4,15 @@ from copy import deepcopy
 from datetime import date
 from .extraction_result import ExtractionResult, anonymous_id
 
+OPTIONAL_OUTPUT_FIELDS = ('rw','alamat','rt','tanggal_penerbitan','jenis_kelamin','tanggal_lahir',
+    'pekerjaan','kecamatan','tempat_lahir','golongan_darah','tempat_penerbitan','agama',
+    'kelurahan_desa','status_perkawinan','provinsi','kabupaten_kota')
+
 # Static safe messages: never interpolate source values, paths or exception text.
 ISSUE_MESSAGES = {
     "INVALID_NIK_LENGTH": "NIK length does not meet the 16-digit format.",
     "INVALID_NIK_CHARACTERS": "NIK must be a string containing ASCII digits only.",
+    "INVALID_SIM_FORMAT": "SIM number must contain 10 to 16 ASCII digits, with optional spaces or hyphens.",
     "AMBIGUOUS_NIK": "NIK contains uncertain characters or conflicting candidates.",
     "INVALID_NAME_FORMAT": "Name must contain readable letters.",
     "INVALID_DATE_FORMAT": "Birth date must use a complete ISO date.",
@@ -16,6 +21,10 @@ ISSUE_MESSAGES = {
     "INVALID_RT_RW_FORMAT": "RT and RW must retain their observed digit strings.",
     "UNKNOWN_GENDER_VALUE": "Gender cannot be normalized with certainty.",
     "UNKNOWN_NATIONALITY_VALUE": "Nationality cannot be normalized with certainty.",
+    "CITIZENSHIP_DEFAULTED": "Citizenship uses the user-requested WNI default; the OCR evidence is unchanged.",
+    "OPTIONAL_FIELD_OMITTED": "The unclear optional value is left blank under the user-requested output policy.",
+    "KTP_LIFETIME_DEFAULTED": "KTP validity uses the user-requested lifetime default; the OCR evidence is unchanged.",
+    "SIM_VALIDITY_DEFAULTED": "Unreadable SIM validity uses the user-requested processing date plus two calendar years.",
     "MISSING_PRIORITY_FIELD": "A configured priority field is unavailable.",
     "INVALID_PRIORITY_FIELD": "A priority field does not pass available validation rules.",
     "AMBIGUOUS_PRIORITY_FIELD": "A priority field requires disambiguation.",
@@ -86,6 +95,8 @@ class ValidationResult:
     human_verification_status: str = field(default="unreviewed", init=False)
     field_results: dict[str, FieldValidationResult] = field(default_factory=dict)
     normalized_data: dict = field(default_factory=dict)
+    field_fallbacks: dict = field(default_factory=dict)
+    field_omissions: list[str] = field(default_factory=list)
     quality: dict = field(default_factory=dict)
     summary: dict = field(default_factory=dict)
     issues: list[ValidationIssue] = field(default_factory=list)
@@ -105,6 +116,8 @@ class ValidationResult:
                       quality=deepcopy(self.quality), summary=dict(self.summary),
                       field_results={k: v.to_dict() for k, v in self.field_results.items()},
                       normalized_data={k: v.isoformat() if isinstance(v, date) else v for k, v in self.normalized_data.items()},
+                      field_fallbacks=deepcopy(self.field_fallbacks),
+                      field_omissions=list(self.field_omissions),
                       validation_issues=[i.to_dict() for i in self.issues],
                       review_reasons=list(self.review_reasons), validation_policy=deepcopy(self.policy),
                       extraction_timing=deepcopy(self.extraction.timing), timing=dict(self.timing))

@@ -244,6 +244,69 @@ def batch_command(input: Path = typer.Option(...), workers: Optional[int] = type
         raise typer.Exit(1)
 
 
+@app.command(name="copy-success-images")
+def copy_success_images_command(run: Path = typer.Option(...), input: Optional[Path] = None) -> None:
+    """Compress and copy READY images from a saved JSON run without OCR."""
+    try:
+        from ktp_extractor.exporters.review_images import copy_success_images
+        source = input
+        if source is None:
+            source = Path(json.loads((run / 'summary.json').read_text())['input_path'])
+        stats = copy_success_images(run, source)
+        console.print_json(json.dumps({'directory': 'success-images', **stats}))
+    except Exception:
+        console.print('SUCCESS_IMAGE_COPY_ERROR')
+        raise typer.Exit(1)
+
+
+@app.command(name="copy-review-images")
+def copy_review_images_command(run: Path = typer.Option(...), input: Optional[Path] = None) -> None:
+    """Compress and copy NEEDS_REVIEW images from a saved JSON run without OCR."""
+    try:
+        from ktp_extractor.exporters.review_images import copy_review_images
+        source = input
+        if source is None:
+            source = Path(json.loads((run / 'summary.json').read_text())['input_path'])
+        stats = copy_review_images(run, source)
+        console.print_json(json.dumps({'directory': 'review-images', **stats}))
+    except Exception:
+        console.print('REVIEW_IMAGE_COPY_ERROR')
+        raise typer.Exit(1)
+
+
+@app.command(name="copy-failure-images")
+def copy_failure_images_command(run: Path = typer.Option(...), input: Optional[Path] = None) -> None:
+    """Compress and copy failed/unsupported images from a saved JSON run without OCR."""
+    try:
+        from ktp_extractor.exporters.failure_images import compress_failure_images
+        source = input
+        if source is None:
+            source = Path(json.loads((run / 'summary.json').read_text())['input_path'])
+        stats = compress_failure_images(run, source)
+        console.print_json(json.dumps({'directory': 'failure-images', **stats}))
+    except Exception:
+        console.print('FAILURE_IMAGE_COPY_ERROR')
+        raise typer.Exit(1)
+
+
+@app.command(name="export-excel")
+def export_excel_command(run: Path = typer.Option(..., help="Folder hasil batch JSON yang sudah selesai.")) -> None:
+    """Create Excel from saved results, including failed/cancelled files, without OCR."""
+    try:
+        from ktp_extractor.exporters.excel import export_run_excel
+        summary = json.loads((run / 'batch_summary.json').read_text())
+        paths, count = export_run_excel(run, partial=summary['status'] != 'COMPLETED',
+            expected_records=summary['storage']['records_written'])
+        console.print_json(json.dumps({'excel_files': {category: path.name for category, path in paths.items()},
+                                       'records_written': count}))
+    except FileExistsError:
+        console.print('OUTPUT_EXISTS')
+        raise typer.Exit(1)
+    except Exception:
+        console.print('EXCEL_EXPORT_ERROR')
+        raise typer.Exit(1)
+
+
 @app.command(name="benchmark-batch")
 def benchmark_batch_command(input: Path = typer.Option(...), workers: str = "1,2,4,8",
                             limit: int = typer.Option(100,min=1,max=1000),

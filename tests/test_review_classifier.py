@@ -23,7 +23,9 @@ def test_status_precedence(validation_extraction,reference_date,document,ocr,sta
 
 
 def test_optional_review_policy(validation_extraction,reference_date):
-    validation_extraction.data.rt="O01"
+    validation_extraction.data.kewarganegaraan=None
+    validation_extraction.field_candidates['kewarganegaraan']=['WNI','WNA']
+    validation_extraction.add_warning('MULTIPLE_FIELD_CANDIDATES','kewarganegaraan')
     assert KTPValidator(reference_date=reference_date).validate(validation_extraction).validation_status=="NEEDS_REVIEW"
-    rules=ValidationRules(review=ReviewRules(invalid_optional_field=False))
+    rules=ValidationRules(review=ReviewRules(ambiguous_optional_field=False))
     assert KTPValidator(rules,reference_date).validate(validation_extraction).validation_status=="READY"

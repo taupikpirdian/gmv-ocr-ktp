@@ -1,12 +1,15 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "GMV KTP business output 1.0",
+  "title": "GMV KTP business output 1.2",
   "type": "array",
   "items": {
     "type": "object",
     "additionalProperties": false,
     "required": [
       "source_file",
+      "phone_number",
+      "document_type",
+      "status",
       "nik",
       "name",
       "birthplace",
@@ -24,6 +27,7 @@
       "marital_status",
       "occupation",
       "citizenship",
+      "citizenship_source",
       "nationality_code",
       "valid_until",
       "is_lifetime",
@@ -34,6 +38,16 @@
       "source_file": {
         "type": "string",
         "minLength": 1
+      },
+      "phone_number": {
+        "type": ["string", "null"],
+        "pattern": "^(08[0-9]{7,11}|\\+?628[0-9]{7,11})$"
+      },
+      "document_type": {
+        "enum": ["KTP", "SIM", null]
+      },
+      "status": {
+        "enum": ["READY", "NEEDS_REVIEW", null]
       },
       "nik": {
         "type": [
@@ -157,6 +171,9 @@
           "WNA",
           null
         ]
+      },
+      "citizenship_source": {
+        "enum": ["OCR", "USER_DEFAULT", null]
       },
       "nationality_code": {
         "type": [

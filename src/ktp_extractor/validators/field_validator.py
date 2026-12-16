@@ -4,11 +4,12 @@ import re
 import unicodedata
 from ktp_extractor.models.validation_result import FieldValidationResult, ValidationIssue
 from ktp_extractor.parsers.field_labels import COMPILED
+from ktp_extractor.parsers.normalizer import valid_sim_number
 from .validation_rules import ValidationRules
 
 TEXT_FIELDS = frozenset({"nama_lengkap", "tempat_lahir", "alamat", "kelurahan_desa", "kecamatan",
                          "kabupaten_kota", "provinsi", "pekerjaan", "tempat_penerbitan"})
-CHECKED_FIELDS = TEXT_FIELDS | {"nik", "tanggal_lahir", "tanggal_penerbitan", "jenis_kelamin", "rt", "rw", "kewarganegaraan"}
+CHECKED_FIELDS = TEXT_FIELDS | {"nik", "no_sim", "tanggal_lahir", "tanggal_penerbitan", "jenis_kelamin", "rt", "rw", "kewarganegaraan"}
 
 
 def present(value) -> bool:
@@ -110,6 +111,10 @@ class FieldValidator:
         if contains_controls(value, multiline=name == "alamat"):
             issue("CONTROL_CHARACTERS", "invalid")
         # Identifier values are checked exactly as supplied, including ASCII-only digits.
+        if name == "no_sim":
+            if not valid_sim_number(value):
+                issue("INVALID_SIM_FORMAT", "invalid")
+            return FieldValidationResult(status, issues=issues), value
         if name == "nik":
             if len(value) != 16:
                 issue("INVALID_NIK_LENGTH", "invalid")

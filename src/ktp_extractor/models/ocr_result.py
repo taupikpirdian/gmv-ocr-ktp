@@ -12,6 +12,10 @@ def vision_box(rect, width: int, height: int) -> list[list[float]]:
     return pixel_box([(x*width, (1-y-h)*height), ((x+w)*width, (1-y-h)*height),
                       ((x+w)*width, (1-y)*height), (x*width, (1-y)*height)], width, height)
 
+
+def vision_quadrilateral(points, width: int, height: int) -> list[list[float]]:
+    return pixel_box([(x*width, (1-y)*height) for x,y in points], width, height)
+
 @dataclass
 class OCRLine:
     text: str

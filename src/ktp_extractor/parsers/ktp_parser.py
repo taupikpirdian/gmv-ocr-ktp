@@ -4,6 +4,7 @@ from time import perf_counter
 from ktp_extractor.config import ExtractionConfig
 from ktp_extractor.models.extraction_result import ExtractionResult, anonymous_id
 from ktp_extractor.models.ocr_result import OCRResult
+from ktp_extractor.models.ktp_data import DEFAULT_FIELDS, document_priority_fields
 from .field_extractor import Candidate, extract_candidates
 from .normalizer import normalize_nik, normalize_simple, split_birth, DATE_PATTERN
 from .spatial_parser import reconstruct, TextRow
@@ -83,6 +84,8 @@ class KTPParser:
             result.add_warning("BOUNDING_BOX_UNAVAILABLE")
         if is_sim_document(rows):
             result.document_type = "sim"
+            if self.config.enabled_fields == DEFAULT_FIELDS:
+                result.enabled_fields = (*DEFAULT_FIELDS[:1], 'no_sim', *DEFAULT_FIELDS[1:])
             candidates = extract_sim_candidates(rows)
             warnings = []
         else:
@@ -110,9 +113,9 @@ class KTPParser:
                 if key == "birth":
                     place, birth_date, error = split_birth(candidate.value)
                     for name, value in [("tempat_lahir", place), ("tanggal_lahir", birth_date)]:
-                        if name in self.config.enabled_fields and value is not None:
+                        if name in result.enabled_fields and value is not None:
                             expanded.setdefault(name, []).append((value, candidate))
-                    if error and "tanggal_lahir" in self.config.enabled_fields:
+                    if error and "tanggal_lahir" in result.enabled_fields:
                         result.add_warning(error, "tanggal_lahir")
                         observed_dates = [match[0] for match in DATE_PATTERN.finditer(candidate.value)]
                         if observed_dates:
@@ -120,7 +123,7 @@ class KTPParser:
                 elif key in {"tanggal_lahir", "tanggal_penerbitan"}:
                     _, parsed_date, error = split_birth(candidate.value)
                     if error:
-                        if key in self.config.enabled_fields:
+                        if key in result.enabled_fields:
                             result.add_warning(error, key)
                             result.field_candidates.setdefault(key, []).append(candidate.value)
                     else:
@@ -131,9 +134,9 @@ class KTPParser:
                         for name, value in zip(("rt", "rw"), parts):
                             expanded.setdefault(name, []).append((value.strip(), candidate))
                 else:
-                    value = normalize_nik(candidate.value) if key == "nik" else normalize_simple(key, candidate.value)
+                    value = normalize_nik(candidate.value) if key in {"nik", "no_sim"} else normalize_simple(key, candidate.value)
                     expanded.setdefault(key, []).append((value, candidate))
-        for name in self.config.enabled_fields:
+        for name in result.enabled_fields:
             values = expanded.get(name, [])
             distinct = {value for value, _ in values if value is not None and value != ""}
             if name == "tanggal_lahir" and result.field_candidates.get(name) and values:
@@ -159,11 +162,12 @@ class KTPParser:
             if getattr(result.data, name) is None:
                 result.missing_fields.append(name)
                 result.add_warning("FIELD_NOT_FOUND", name)
-        priority_missing = any(name in result.missing_fields for name in self.config.priority_fields
-                               if name in self.config.enabled_fields)
+        priorities = document_priority_fields(self.config.priority_fields, result.document_type)
+        priority_missing = any(name in result.missing_fields for name in priorities
+                               if name in result.enabled_fields)
         if priority_missing or any(w.code in CRITICAL for w in result.warnings):
             result.status = "needs_review"
-        elif result.missing_fields:
+        elif any(name != ('nik' if result.document_type == 'sim' else 'no_sim') for name in result.missing_fields):
             result.status = "partial"
         else:
             result.status = "extracted"

@@ -8,6 +8,8 @@
   },
   "preprocessing": {
     "orientation": true,
+    "deskew": true,
+    "perspective": false,
     "resize": null,
     "grayscale": false,
     "contrast": 1.0,

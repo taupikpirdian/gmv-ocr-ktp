@@ -1,12 +1,11 @@
 """Streaming coordinator; only live jobs and bounded latency samples are retained."""
 from collections import Counter, deque
 from dataclasses import asdict
-from datetime import date, datetime, timezone
+from datetime import date
 import json
 from pathlib import Path
 import random
 from time import monotonic, sleep
-from uuid import uuid4
 import numpy as np
 from ktp_extractor.config import ExtractionConfig
 from ktp_extractor.models.ktp_data import ALL_FIELDS
@@ -22,6 +21,7 @@ from .resource_monitor import ResourceMonitor, ResourceGuard
 from .result_writer import SummaryOnlyWriter, JSONLResultWriter, TechnicalCSV
 from .retry_handler import RetryHandler
 from .scanner import DirectoryScanner
+from .run_directory import create_run_directory
 from .worker import WorkerRuntime
 from .worker_pool import WorkerPool
 
@@ -55,8 +55,7 @@ class BatchProcessor:
             # A cancelled initial scan selects only the files already counted.
             selected_limit=total if self.control.stopped.is_set() and total else limit
             output.mkdir(parents=True,exist_ok=True,mode=0o700);output.chmod(0o700)
-            run_id='run_'+datetime.now(timezone.utc).strftime('%Y%m%d_%H%M%S')+'_'+uuid4().hex[:10]
-            directory=output/run_id;directory.mkdir(mode=0o700)
+            directory=create_run_directory(output,scanner.root);run_id=directory.name
             write_private(directory/'run_config.json',json.dumps({'batch':asdict(cfg),'extraction':asdict(self.extraction),
                 'validation':asdict(self.validation),'limit':limit,'warmup':warmup},indent=2))
             tracker=ProgressTracker(total);tracker.started_at=started

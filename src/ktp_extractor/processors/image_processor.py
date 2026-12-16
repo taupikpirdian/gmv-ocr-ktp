@@ -5,6 +5,7 @@ import cv2
 import errno
 import numpy as np
 from PIL import Image, ImageOps, ImageEnhance, UnidentifiedImageError
+from .geometry_normalizer import normalize_document_geometry
 
 class ImageInputError(ValueError):
     pass
@@ -17,6 +18,8 @@ class PreprocessConfig:
     orientation: bool = True
     denoise: bool = False
     sharpen: bool = False
+    deskew: bool = True
+    perspective: bool = False
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -52,6 +55,9 @@ def preprocess(image: Image.Image, orientation: int, config: PreprocessConfig) -
     if config.orientation:
         image = ImageOps.exif_transpose(image)
     image = image.convert("RGB")
+    if config.deskew or config.perspective:
+        normalized,_ = normalize_document_geometry(np.asarray(image).copy(),deskew=config.deskew,perspective=config.perspective)
+        image = Image.fromarray(normalized)
     if config.resize:
         image.thumbnail((config.resize, config.resize))
     if config.grayscale:

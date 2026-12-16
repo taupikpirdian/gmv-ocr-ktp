@@ -21,6 +21,12 @@ def normalize_nik(value: str) -> str:
     return re.sub(r"\s+", "", value) if re.fullmatch(r"[0-9\s]+", value) else value
 
 
+def valid_sim_number(value) -> bool:
+    """Conservative format check; retain observed digits and separators."""
+    return (isinstance(value, str) and re.fullmatch(r'[0-9]+(?:[ -][0-9]+)*', value) is not None
+            and 10 <= len(re.sub(r'[ -]', '', value)) <= 16)
+
+
 DATE_PATTERN = re.compile(r"(?<![0-9])([0-9]{1,2})[-/.]([0-9]{1,2})[-/.]([0-9]{4})(?![0-9])")
 
 

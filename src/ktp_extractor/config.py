@@ -85,7 +85,8 @@ class ExtractionConfig:
                     raise ValueError("invalid_field_configuration")
                 options[key] = tuple(options[key])
         preprocessing = PreprocessConfig(**data.get("preprocessing", {}))
-        for value in (preprocessing.orientation, preprocessing.grayscale, preprocessing.denoise, preprocessing.sharpen):
+        for value in (preprocessing.orientation, preprocessing.grayscale, preprocessing.denoise, preprocessing.sharpen,
+                      preprocessing.deskew,preprocessing.perspective):
             if not isinstance(value, bool):
                 raise ValueError("invalid_preprocessing_configuration")
         if preprocessing.resize is not None and (not isinstance(preprocessing.resize, int) or preprocessing.resize < 16):

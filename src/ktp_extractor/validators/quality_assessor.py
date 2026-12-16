@@ -1,6 +1,7 @@
 """Independent quality indicators; deliberately no aggregate identity probability."""
 from statistics import mean
 from ktp_extractor.models.extraction_result import ExtractionResult
+from ktp_extractor.models.ktp_data import document_priority_fields
 from ktp_extractor.models.validation_result import FieldValidationResult
 from .field_validator import present
 from .validation_rules import ValidationRules
@@ -11,7 +12,7 @@ class QualityAssessor:
                rules: ValidationRules) -> tuple[dict, dict]:
         enabled = tuple(extraction.enabled_fields)
         observed = {k for k in enabled if present(getattr(extraction.data, k))}
-        priorities = rules.priority_fields
+        priorities = document_priority_fields(rules.priority_fields, extraction.document_type)
         known = [r.ocr_confidence for k, r in fields.items() if k in observed and r.ocr_confidence is not None]
         priority_scores = [fields[k].ocr_confidence if k in observed and k in fields else None for k in priorities]
         counts = {state: sum(r.status == state for r in fields.values())

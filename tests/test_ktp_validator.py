@@ -99,10 +99,10 @@ def test_safe_exception_boundary(validation_extraction,reference_date,monkeypatc
 
 
 def test_unresolved_parser_warning_is_not_silently_cleared(validation_extraction,reference_date):
-    validation_extraction.add_warning("INVALID_DATE_FORMAT","tanggal_lahir")
+    validation_extraction.add_warning("INVALID_NIK_FORMAT","nik")
     result=KTPValidator(reference_date=reference_date).validate(validation_extraction)
     assert result.validation_status=="NEEDS_REVIEW"
-    assert "INVALID_DATE_FORMAT" in result.review_reasons
+    assert "INVALID_NIK_FORMAT" in result.review_reasons
 
 
 def test_unexplained_parser_review_marker(validation_extraction,reference_date):

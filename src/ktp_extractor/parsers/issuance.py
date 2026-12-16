@@ -1,6 +1,6 @@
 """Conservative footer candidates from relative geometry, never header/NIK inference."""
 import re
-from .field_extractor import Candidate
+from .field_extractor import Candidate, candidate_end
 from .field_labels import detect_labels
 from .normalizer import DATE_PATTERN
 from .spatial_parser import TextRow
@@ -20,10 +20,16 @@ def extract_issuance(rows: list[TextRow]) -> tuple[dict[str, list[Candidate]], s
     output, consumed = {}, set()
     for row in rows:
         labels, _ = detect_labels(row, 100)
-        # A separately recognized value on a birth/expiry row is not an issue date.
-        if any(label.field in {'birth', 'berlaku_hingga'} for label in labels):
-            continue
+        protected = set()
+        for index,label in enumerate(labels):
+            if label.field in {'birth', 'berlaku_hingga'}:
+                end = labels[index+1].start if index+1 < len(labels) else len(row.text)
+                protected.update(row.sources(label.start, candidate_end(row, label.end, end)))
         for fragment in row.fragments:
+            # Birth/expiry values remain protected; a separate footer column can
+            # still contain the issue date at the same vertical position.
+            if fragment.source in protected:
+                continue
             box = fragment.box
             if box[0] < left+.52*width or box[1] < top+.62*height:
                 continue
