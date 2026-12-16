@@ -97,7 +97,7 @@ class ExtractionResult:
         status = payload.get("status", payload.get("extraction_status", "failed"))
         document_type = payload.get("document_type", "unknown")
         ocr_status = payload.get("ocr_status", "unknown")
-        if status not in {"extracted", "partial", "needs_review", "unsupported_document", "failed"} or document_type not in {"ktp", "non_ktp", "unknown"} or ocr_status not in {"success", "failed", "unknown"}:
+        if status not in {"extracted", "partial", "needs_review", "unsupported_document", "failed"} or document_type not in {"ktp", "sim", "non_ktp", "unknown"} or ocr_status not in {"success", "failed", "unknown"}:
             raise ValueError("invalid_extraction_status")
         warnings = []
         for warning in payload.get("warnings", []):

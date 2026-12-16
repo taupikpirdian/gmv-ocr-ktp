@@ -8,19 +8,39 @@ from .field_extractor import Candidate, extract_candidates
 from .normalizer import normalize_nik, normalize_simple, split_birth, DATE_PATTERN
 from .spatial_parser import reconstruct, TextRow
 from .issuance import extract_issuance
+from .sim_parser import extract_sim_candidates, is_sim_document
 
-NON_KTP = re.compile(r"^(?:INVOICE|FAKTUR|PASPOR|PASSPORT|KARTU KELUARGA|SURAT IZIN MENGEMUDI|SURAT KETERANGAN|REKENING)(?:\s|$)", re.I)
+NON_KTP = re.compile(r"^(?:INVOICE|FAKTUR|PASPOR|PASSPORT|KARTU KELUARGA|SURAT KETERANGAN|REKENING)(?:\s|$)", re.I)
+NON_KTP_STRONG = re.compile(r"\b(?:KARTU KELUARGA)\b", re.I)
+KTP_SPECIFIC_FIELDS = {
+    "nik", "rt_rw", "kelurahan_desa", "kecamatan",
+    "agama", "status_perkawinan", "kewarganegaraan", "golongan_darah",
+}
+NIK_16_RE = re.compile(r"\b\d{16}\b")
 CRITICAL = {"INVALID_NIK_FORMAT", "AMBIGUOUS_NIK", "INVALID_DATE_FORMAT", "AMBIGUOUS_DATE",
             "AMBIGUOUS_LABEL", "MULTIPLE_FIELD_CANDIDATES", "DOCUMENT_TYPE_UNKNOWN"}
 
 
 def classify(rows: list[TextRow], fields: set[str], candidates: dict) -> str:
-    if any(NON_KTP.match(row.text) for row in rows[:3]):
+    if is_sim_document(rows):
+        return "sim"
+    if any(NON_KTP.match(row.text.strip()) for row in rows[:5]) or any(NON_KTP_STRONG.search(row.text) for row in rows[:6]):
         return "non_ktp"
-    title = any("KARTU TANDA PENDUDUK" in row.text.upper() for row in rows[:4])
-    headers = "provinsi" in candidates and "kabupaten_kota" in candidates
+    title = any("KARTU TANDA PENDUDUK" in row.text.upper() for row in rows[:5])
+    has_provinsi = "provinsi" in candidates
+    has_kab_kota = "kabupaten_kota" in candidates
+    headers = has_provinsi and has_kab_kota
     core = {"nik", "nama_lengkap"}.issubset(fields)
-    if (headers and len(fields) >= 2) or (title and len(fields) >= 2) or (core and len(fields) >= 5):
+    ktp_specific_count = len(fields & KTP_SPECIFIC_FIELDS)
+    has_nik_16 = any(NIK_16_RE.search(row.text) for row in rows)
+    if (
+        (headers and len(fields) >= 1)
+        or (title and len(fields) >= 2)
+        or (core and len(fields) >= 5)
+        or (has_provinsi and len(fields) >= 3)
+        or (has_provinsi and ktp_specific_count >= 1 and has_nik_16)
+        or (len(fields) >= 5 and (ktp_specific_count >= 3 or "nik" in fields or "nama_lengkap" in fields))
+    ):
         return "ktp"
     return "unknown"
 
@@ -61,15 +81,20 @@ class KTPParser:
             return
         if fallback:
             result.add_warning("BOUNDING_BOX_UNAVAILABLE")
-        issuance, consumed = extract_issuance(rows)
-        body = []
-        for row in rows:
-            remaining = [f for f in row.fragments if f.source not in consumed]
-            if remaining:
-                rebuilt = TextRow(remaining);rebuilt.assemble();body.append(rebuilt)
-        candidates, warnings, fields = extract_candidates(body, self.config.fuzzy_threshold)
-        candidates.update(issuance)
-        result.document_type = classify(rows, fields, candidates)
+        if is_sim_document(rows):
+            result.document_type = "sim"
+            candidates = extract_sim_candidates(rows)
+            warnings = []
+        else:
+            issuance, consumed = extract_issuance(rows)
+            body = []
+            for row in rows:
+                remaining = [f for f in row.fragments if f.source not in consumed]
+                if remaining:
+                    rebuilt = TextRow(remaining);rebuilt.assemble();body.append(rebuilt)
+            candidates, warnings, fields = extract_candidates(body, self.config.fuzzy_threshold)
+            candidates.update(issuance)
+            result.document_type = classify(rows, fields, candidates)
         if result.document_type == "non_ktp":
             result.status = "unsupported_document"
             result.missing_fields = list(self.config.enabled_fields)
@@ -92,14 +117,14 @@ class KTPParser:
                         observed_dates = [match[0] for match in DATE_PATTERN.finditer(candidate.value)]
                         if observed_dates:
                             result.field_candidates.setdefault("tanggal_lahir", []).extend(observed_dates)
-                elif key == "tanggal_penerbitan":
-                    _, issued_date, error = split_birth(candidate.value)
+                elif key in {"tanggal_lahir", "tanggal_penerbitan"}:
+                    _, parsed_date, error = split_birth(candidate.value)
                     if error:
                         if key in self.config.enabled_fields:
-                            result.add_warning(error,key)
-                            result.field_candidates.setdefault(key,[]).append(candidate.value)
+                            result.add_warning(error, key)
+                            result.field_candidates.setdefault(key, []).append(candidate.value)
                     else:
-                        expanded.setdefault(key,[]).append((issued_date,candidate))
+                        expanded.setdefault(key, []).append((parsed_date, candidate))
                 elif key == "rt_rw":
                     parts = candidate.value.split("/")
                     if len(parts) == 2:

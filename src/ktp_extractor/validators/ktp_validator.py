@@ -50,17 +50,23 @@ class KTPValidator(BaseValidator):
         source = result.extraction
         if not source.enabled_fields or len(set(source.enabled_fields)) != len(source.enabled_fields) or any(k not in ALL_FIELDS for k in source.enabled_fields):
             raise ValueError("invalid_enabled_fields")
+        priority_fields = tuple(
+            f for f in self.rules.priority_fields
+            if not (source.document_type == "sim" and f == "nik")
+        )
         for name in source.enabled_fields:
             value = getattr(source.data, name)
             codes = {w.code for w in source.warnings if w.field == name}
             field, normalized = self.field_validator.validate(name, value, codes, source.field_candidates.get(name))
+            if source.document_type == "sim" and name == "nik" and not present(value):
+                field.issues = [i for i in field.issues if i.code != "FIELD_REQUIRED_FOR_REVIEW"]
             field.ocr_confidence = self.confidence.available(source.field_confidence.get(name)) if present(value) else None
             field.confidence_category = self.confidence.classify(field.ocr_confidence)
             field.field_matching_quality = self.confidence.matching_quality(source.field_matching_quality.get(name), field.status == "ambiguous")
             if normalized != value:
                 result.normalized_data[name] = normalized
             if present(value):
-                priority = name in self.rules.priority_fields
+                priority = name in priority_fields
                 if field.ocr_confidence is None:
                     field.issues.append(ValidationIssue("UNKNOWN_FIELD_CONFIDENCE", name, "WARNING",
                         priority or self.rules.review.unknown_optional_field_confidence))
@@ -68,7 +74,7 @@ class KTPValidator(BaseValidator):
                     field.issues.append(ValidationIssue("LOW_FIELD_CONFIDENCE", name, "WARNING",
                         priority or self.rules.review.low_optional_field_confidence))
             result.field_results[name] = field
-        for name in self.rules.priority_fields:
+        for name in priority_fields:
             field = result.field_results.get(name)
             if field is None or field.status == "missing":
                 result.issues.append(ValidationIssue("MISSING_PRIORITY_FIELD", name))

@@ -62,7 +62,7 @@ class BatchProcessor:
             tracker=ProgressTracker(total);tracker.started_at=started
             writer = SummaryOnlyWriter()
             if cfg.output.save_structured_results:
-                writer = (JSONExportWriter(directory,cfg.output.flush_interval_seconds) if cfg.output.format=='json' else
+                writer = (JSONExportWriter(directory,cfg.output.flush_interval_seconds,input_path=str(input.resolve())) if cfg.output.format=='json' else
                           JSONLResultWriter(directory/'results.jsonl',cfg.output.flush_interval_seconds))
             details=TechnicalCSV(directory/'processing_metrics.csv',list(BatchResult(0,'',0,'',None).safe_dict())+['ocr_ms','parser_ms','validation_ms'])
             resource_fields=['elapsed_seconds','total_memory_bytes','available_memory_bytes','system_memory_percent','system_cpu_percent',

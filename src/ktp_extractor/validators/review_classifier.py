@@ -13,7 +13,7 @@ class ReviewClassifier:
             return "FAILED", sorted(set(reasons) | (codes & FAILURE_CODES) or {"OCR_ERROR"})
         if extraction.document_type == "non_ktp" or extraction.status == "unsupported_document" or "UNSUPPORTED_DOCUMENT" in codes:
             return "UNSUPPORTED", ["UNSUPPORTED_DOCUMENT"]
-        if extraction.document_type != "ktp":
+        if extraction.document_type not in {"ktp", "sim"}:
             reasons = sorted(set(reasons) | {"DOCUMENT_TYPE_UNKNOWN"})
         if extraction.ocr_status != "success":
             reasons = sorted(set(reasons) | {"UNKNOWN_OCR_STATUS"})

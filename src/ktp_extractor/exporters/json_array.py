@@ -67,13 +67,14 @@ class IncrementalJSONArray:
 
 class JSONExportWriter(BatchResultWriter):
     """Main business arrays plus a separately protected review result and path manifest."""
-    def __init__(self, directory: Path, flush_interval_seconds: float = 1.):
+    def __init__(self, directory: Path, flush_interval_seconds: float = 1., input_path: str | None = None):
         self.results = IncrementalJSONArray(directory/'results.json', flush_interval_seconds)
         self.failed = IncrementalJSONArray(directory/'failed.json', flush_interval_seconds)
         self.technical = JSONLResultWriter(directory/'technical_results.jsonl', flush_interval_seconds)
         self.manifest = TechnicalCSV(directory/'manifest.csv', ['document_id','source_file','relative_path',
             'output_file','output_index','validation_status','requires_review','export_issue_codes'])
         self.directory = directory;self.mapper = GMVOutputMapper();self.written = 0;self.counts = Counter()
+        self.input_path = input_path
         self.closed = False
 
     def write(self, result: BatchResult) -> None:
@@ -84,23 +85,25 @@ class JSONExportWriter(BatchResultWriter):
             self.counts['cancelled'] += 1
         elif result.validation_status == 'UNSUPPORTED' or payload.get('document_type') == 'non_ktp':
             output_file = 'failed.json';index = self.failed.count
-            self.failed.append({'source_file': result.source_file, 'error_code': 'UNSUPPORTED_DOCUMENT'})
+            self.failed.append({'source_file': result.source_file, 'status': 'UNSUPPORTED', 'error_code': 'UNSUPPORTED_DOCUMENT'})
             self.counts['unsupported'] += 1
         elif result.job_status == 'FAILED' or result.validation_status == 'FAILED':
             output_file = 'failed.json';index = self.failed.count
-            self.failed.append({'source_file': result.source_file, 'error_code': result.error_code or 'OCR_ERROR'})
+            self.failed.append({'source_file': result.source_file, 'status': 'FAILED', 'error_code': result.error_code or 'OCR_ERROR'})
             self.counts['failed'] += 1
-        elif payload.get('document_type') != 'ktp':
+        elif payload.get('document_type') not in {'ktp', 'sim'}:
             output_file = 'failed.json';index = self.failed.count
-            self.failed.append({'source_file': result.source_file, 'error_code': 'DOCUMENT_TYPE_UNKNOWN'})
+            self.failed.append({'source_file': result.source_file, 'status': 'FAILED', 'error_code': 'DOCUMENT_TYPE_UNKNOWN'})
             self.counts['failed'] += 1
         else:
             output_file = 'results.json';index = self.results.count
             mapped, issues = self.mapper.map(payload, result.source_file)
+            is_review = result.validation_status != 'READY' or bool(issues)
+            mapped['status'] = 'NEEDS_REVIEW' if is_review else 'READY'
             validate_record(mapped)
             self.results.append(mapped)
             self.counts['extracted'] += 1
-            self.counts['needs_review' if result.validation_status != 'READY' or issues else 'ready'] += 1
+            self.counts['needs_review' if is_review else 'ready'] += 1
         self.technical.write(result)
         self.manifest.write({'document_id':result.document_id,'source_file':result.source_file,
             'relative_path':result.relative_path,'output_file':output_file,'output_index':index,
@@ -131,7 +134,7 @@ class JSONExportWriter(BatchResultWriter):
         performance['images_per_minute']=processed/elapsed*60 if elapsed else None
         performance['estimated_50k_hours']=50000/(processed/elapsed)/3600 if processed and elapsed else None
         counts = summary['summary']
-        flat = {'total_files':counts['discovered'],'processed':counts['processed'],
+        flat = {'input_path':self.input_path,'total_files':counts['discovered'],'processed':counts['processed'],
             **{name:self.counts[name] for name in ('extracted','ready','needs_review','failed','unsupported','cancelled')},
             'duration_seconds':elapsed,'images_per_second':counts['processed']/elapsed if elapsed else None,
             'workers':summary['workers'],'status':summary['status'],

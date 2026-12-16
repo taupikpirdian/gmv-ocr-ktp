@@ -158,6 +158,84 @@ def test_unknown_not_just_nik():
     assert result.status == "needs_review"
 
 
+def test_ktp_single_provinsi_header_and_partial_core_fields():
+    lines = [
+        OCRLine("PROVINSI DKI JAKARTA", 0.99, []),
+        OCRLine("3215261910550002", 0.95, []),
+        OCRLine("Gol. Darah: B", 0.95, []),
+        OCRLine("Agama: KATHOLIK", 0.95, []),
+        OCRLine("Kewarganegaraan: WNI", 0.95, []),
+    ]
+    result = parse(OCRResult("mock", "none", "sample_dki", success=True, lines=lines))
+    assert result.document_type == "ktp"
+    assert "DOCUMENT_TYPE_UNKNOWN" not in codes(result)
+
+
+def test_ktp_multiple_specific_fields_without_headers_or_core_pair():
+    lines = [
+        OCRLine("RT/RW: 010/013", 0.95, []),
+        OCRLine("Kel/Desa: PEJAGALAN", 0.95, []),
+        OCRLine("Kecamatan: PENJARINGAN", 0.95, []),
+        OCRLine("Agama: KATHOLIK", 0.95, []),
+        OCRLine("Status Perkawinan: KAWIN", 0.95, []),
+    ]
+    result = parse(OCRResult("mock", "none", "sample_fields", success=True, lines=lines))
+    assert result.document_type == "ktp"
+    assert "DOCUMENT_TYPE_UNKNOWN" not in codes(result)
+
+
+def test_sim_extraction_and_validation():
+    from ktp_extractor.exporters.mapper import GMVOutputMapper
+    from ktp_extractor.models.ktp_data import ALL_FIELDS
+    from ktp_extractor.parsers.ktp_parser import KTPParser
+    from ktp_extractor.validators.ktp_validator import KTPValidator
+
+    lines = [
+        OCRLine("12/10/17", 0.9, []),
+        OCRLine("SURAT IZIN MENGEMUDI", 0.99, []),
+        OCRLine("(Driving License)", 0.99, []),
+        OCRLine("Nama : WANTO PHANG PRIA", 0.98, []),
+        OCRLine("Alamat : JL MASJID AT-TAQWA NO.116", 0.98, []),
+        OCRLine("RT : 05/08 KEMBANGAN UTARA", 0.98, []),
+        OCRLine("JAKARTA BARAT", 0.98, []),
+        OCRLine("Tempat & : KIJANG", 0.98, []),
+        OCRLine("Tgl.Lahir : 26-07-1964", 0.98, []),
+        OCRLine("Tinggi : 170 cm", 0.98, []),
+        OCRLine("Pekerjaan : WIRASWASTA", 0.98, []),
+        OCRLine("No. SIM : 1219170903015", 0.98, []),
+        OCRLine("Berlaku s/d : 26-07-2022", 0.98, []),
+        OCRLine("TANGERANG KOTA, 15-09-2017", 0.98, []),
+    ]
+    result = KTPParser(ExtractionConfig(enabled_fields=ALL_FIELDS)).parse(
+        OCRResult("mock", "none", "sample_sim", success=True, lines=lines)
+    )
+    assert result.document_type == "sim"
+    assert result.data.nik is None
+    assert result.data.nama_lengkap == "WANTO PHANG"
+    assert result.data.jenis_kelamin == "LAKI-LAKI"
+    assert result.data.rt == "05"
+    assert result.data.rw == "08"
+    assert result.data.tempat_lahir == "KIJANG"
+    assert result.data.tanggal_lahir.isoformat() == "1964-07-26"
+    assert result.data.pekerjaan == "WIRASWASTA"
+    assert result.data.berlaku_hingga == "26-07-2022"
+    assert result.data.tempat_penerbitan == "TANGERANG KOTA"
+    assert result.data.tanggal_penerbitan.isoformat() == "2017-09-15"
+
+    validation = KTPValidator().validate(result)
+    assert validation.validation_status == "READY"
+    mapped, issues = GMVOutputMapper().map(validation.to_dict(), "sample_sim.jpg")
+    assert not issues
+    assert mapped["document_type"] == "SIM"
+    assert mapped["status"] == "READY"
+    assert mapped["name"] == "WANTO PHANG"
+    assert mapped["gender"] == "MALE"
+    assert mapped["birthdate"] == "1964-07-26"
+    assert mapped["valid_until"] == "2022-07-26"
+    assert mapped["issued_in"] == "TANGERANG KOTA"
+    assert mapped["issued_at"] == "2017-09-15"
+
+
 def test_empty():
     result = parse(OCRResult("apple-vision","accurate","sample_001"))
     assert result.status == "failed"

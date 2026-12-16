@@ -12,7 +12,7 @@ FIELD_MAPPING = {
     'kewarganegaraan': 'citizenship', 'berlaku_hingga': 'valid_until',
     'tempat_penerbitan': 'issued_in', 'tanggal_penerbitan': 'issued_at',
 }
-OUTPUT_FIELDS = ('source_file', 'nik', 'name', 'birthplace', 'birthdate', 'gender', 'blood_type',
+OUTPUT_FIELDS = ('source_file', 'document_type', 'status', 'nik', 'name', 'birthplace', 'birthdate', 'gender', 'blood_type',
     'address', 'rt', 'rw', 'village', 'district', 'city', 'province', 'religion', 'marital_status',
     'occupation', 'citizenship', 'nationality_code', 'valid_until', 'is_lifetime', 'issued_in', 'issued_at')
 # Conservative local aliases; unsupported country spellings/codes remain null.
@@ -49,6 +49,7 @@ class GMVOutputMapper:
     def map(self, payload: dict, source_file: str) -> tuple[dict, list[dict]]:
         result = dict.fromkeys(OUTPUT_FIELDS)
         result['source_file'] = Path(source_file).name
+        result['document_type'] = {'ktp': 'KTP', 'sim': 'SIM'}.get(str(payload.get('document_type', '')).lower())
         data = payload.get('data', {})
         metadata = payload.get('field_results', {})
         warnings = payload.get('warnings', [])
@@ -74,7 +75,7 @@ class GMVOutputMapper:
                 suppressed.append({'field': internal, 'code': 'EXPORT_FIELD_SUPPRESSED'})
         if result['nik'] is not None and not re.fullmatch(r'[0-9]{16}', result['nik']):
             result['nik'] = None;suppressed.append({'field': 'nik', 'code': 'EXPORT_FIELD_SUPPRESSED'})
-        result['gender'] = {'LAKI-LAKI': 'MALE', 'PEREMPUAN': 'FEMALE'}.get((result['gender'] or '').upper())
+        result['gender'] = {'LAKI-LAKI': 'MALE', 'PRIA': 'MALE', 'PEREMPUAN': 'FEMALE', 'WANITA': 'FEMALE'}.get((result['gender'] or '').upper())
         result['blood_type'] = (result['blood_type'] or '').upper() or None
         if result['blood_type'] not in {'A', 'B', 'AB', 'O'}:result['blood_type'] = None
         for field in ('rt', 'rw'):
@@ -96,6 +97,11 @@ class GMVOutputMapper:
         else:
             result['valid_until'] = None
             if expiry:suppressed.append({'field': 'berlaku_hingga', 'code': 'EXPORT_FIELD_SUPPRESSED'})
+        raw_status = str(payload.get('validation_status', '')).upper()
+        if suppressed or raw_status == 'NEEDS_REVIEW':
+            result['status'] = 'NEEDS_REVIEW'
+        elif raw_status == 'READY':
+            result['status'] = 'READY'
         return result, suppressed
 
 
@@ -110,6 +116,8 @@ def validate_record(record: dict) -> None:
             raise ValueError('INVALID_EXPORT_SCHEMA')
     source = record['source_file']
     if not source or Path(source).name != source:raise ValueError('INVALID_EXPORT_SCHEMA')
+    if record['document_type'] not in {None, 'KTP', 'SIM'}:raise ValueError('INVALID_EXPORT_SCHEMA')
+    if record['status'] not in {None, 'READY', 'NEEDS_REVIEW'}:raise ValueError('INVALID_EXPORT_SCHEMA')
     if record['nik'] is not None and not re.fullmatch(r'[0-9]{16}',record['nik']):raise ValueError('INVALID_EXPORT_SCHEMA')
     for key in ('birthdate','valid_until','issued_at'):
         if record[key] is not None and (iso_date(record[key]) != record[key]):raise ValueError('INVALID_EXPORT_SCHEMA')

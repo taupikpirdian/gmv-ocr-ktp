@@ -33,7 +33,8 @@ def test_exact_schema_mapping_and_no_mutation():
         tanggal_penerbitan='02-10-2015')
     source=payload(**values);original=copy.deepcopy(source)
     mapped,issues=GMVOutputMapper().map(source,'KTP fiktif é_日本.jpeg')
-    assert tuple(mapped)==OUTPUT_FIELDS and len(mapped)==23
+    assert tuple(mapped)==OUTPUT_FIELDS and len(mapped)==25
+    assert mapped['document_type']=='KTP'
     assert mapped['source_file']=='KTP fiktif é_日本.jpeg'
     assert mapped['nik']=='0000000000000000' and mapped['rt']=='008' and mapped['rw']=='016'
     assert mapped['birthdate']=='1953-11-05' and mapped['issued_at']=='2015-10-02'
@@ -153,11 +154,14 @@ def test_export_batch_parallel_failures_duplicate_names(tmp_path,workers):
     records=json.loads((directory/'results.json').read_text())
     failed=json.loads((directory/'failed.json').read_text())
     summary=json.loads((directory/'summary.json').read_text())
+    assert summary['input_path']==str(root.resolve())
     assert len(records)==3 and len(failed)==2 and summary['processed']==5
     assert summary['extracted']==summary['ready']+summary['needs_review']==3
     assert summary['failed']==1 and summary['unsupported']==1
     assert summary['extracted']+summary['failed']+summary['unsupported']==summary['processed']
     assert sum(row['source_file']=='KTP 日本 é.jpeg' for row in records)==2
+    assert all(row['status'] in {'READY','NEEDS_REVIEW'} for row in records)
+    assert all(row['status'] in {'FAILED','UNSUPPORTED'} for row in failed)
     assert all(tuple(row)==OUTPUT_FIELDS for row in records)
     with (directory/'manifest.csv').open() as stream:manifest=list(csv.DictReader(stream))
     assert {'a/KTP 日本 é.jpeg','b/KTP 日本 é.jpeg'}.issubset({r['relative_path'] for r in manifest})
@@ -181,6 +185,7 @@ def test_partial_batch_cancellation(tmp_path):
     directory=processor.run_directory
     records=json.loads((directory/'results.partial.json').read_text())
     summary=json.loads((directory/'summary.json').read_text())
+    assert summary['input_path']==str(root.resolve())
     assert result['status']=='CANCELLED' and len(records)==summary['extracted']
     assert summary['processed']+summary['cancelled']==20
     assert not (directory/'results.json').exists()
@@ -192,7 +197,7 @@ def test_explicit_fields_are_null_in_export(tmp_path):
     # Mapper only sees serialized enabled fields; disabled fields never inferred.
     source=payload(nama_lengkap='NAMA FIKTIF')
     row,_=GMVOutputMapper().map(source,'a.jpg')
-    assert all(row[k] is None for k in OUTPUT_FIELDS if k not in {'source_file','name'})
+    assert all(row[k] is None for k in OUTPUT_FIELDS if k not in {'source_file','document_type','status','name'})
 
 
 def test_no_expiry_or_birth_date_used_as_issue():
