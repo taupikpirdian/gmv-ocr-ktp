@@ -34,14 +34,15 @@ def test_observed_foreign_citizenship_is_never_defaulted(validation_extraction, 
     assert row['citizenship'] == 'WNA' and row['citizenship_source'] == 'OCR'
 
 
-def test_foreign_candidate_conflict_remains_review(validation_extraction, reference_date):
+def test_foreign_candidate_conflict_is_optional(validation_extraction, reference_date):
     source = validation_extraction;source.data.kewarganegaraan = None
     source.field_candidates['kewarganegaraan'] = ['WNI','WNA']
     source.add_warning('MULTIPLE_FIELD_CANDIDATES','kewarganegaraan')
     result = KTPValidator(reference_date=reference_date).validate(source)
-    assert result.validation_status == 'NEEDS_REVIEW' and 'kewarganegaraan' not in result.field_fallbacks
+    assert result.validation_status == 'READY' and 'kewarganegaraan' not in result.field_fallbacks
     row, _ = GMVOutputMapper().map(result.to_dict(), 'fictional.jpg')
     assert row['citizenship'] is None and row['citizenship_source'] is None
+    assert row['status'] == 'READY'
 
 
 def test_fallback_does_not_clear_other_field_review(validation_extraction, reference_date):

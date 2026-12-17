@@ -16,5 +16,6 @@ def report_batch(directory,summary,errors):
     text+=f"\nEnd-to-end elapsed: {perf['elapsed_seconds']:.3f} s. Throughput: {perf['images_per_second'] or 0:.3f} images/s.\n"
     text+=f"\n50K hours extrapolation: {perf['estimated_50k_hours']}. This is not an actual 50K run.\n"
     text+='\nREADY is automated validation, not human verification. Resume is supported only within this live session. '
-    text+='RSS sums coordinator and child processes; shared pages may be counted twice and OS Vision services may be excluded. Thermal data is unavailable.\n'
+    text+='RSS sums coordinator and child processes; shared pages may be counted twice and OS Vision services may be excluded. '
+    text+='CPU temperature and fan RPM are sampled from AppleSMC when available; unavailable readings are null. Thermal pressure is unavailable.\n'
     write_private(directory/'batch_report.md',text)

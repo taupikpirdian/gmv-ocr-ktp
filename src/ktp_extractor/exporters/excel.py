@@ -162,13 +162,19 @@ class ExcelWriter:
 
 
 def export_run_excel(directory: Path, partial: bool = False,
-                     expected_records: int | None = None) -> tuple[dict[str, Path], int]:
+                     expected_records: int | None = None,
+                     input_path: str | Path | None = None) -> tuple[dict[str, Path], int]:
     """Stream each mapped disposition into its own workbook, checking the audit join."""
     suffix = '.partial.xlsx' if partial else '.xlsx'
     paths = {category: directory / (category + '_result' + suffix)
              for category in ('ready', 'review', 'failed')}
     if any(path.exists() or path.is_symlink() for path in paths.values()):
         raise FileExistsError('OUTPUT_EXISTS')
+    if input_path is None and (directory / 'summary.json').is_file():
+        input_path = json.loads((directory / 'summary.json').read_text()).get('input_path')
+    identity_root = Path('identities')
+    if input_path:
+        identity_root /= Path(input_path).name
     with (directory / 'manifest.csv').open(encoding='utf-8', newline='') as manifest, \
          (directory / 'technical_results.jsonl').open(encoding='utf-8') as technical:
         writers = {}
@@ -188,7 +194,7 @@ def export_run_excel(directory: Path, partial: bool = False,
                     relative_path=context['relative_path'])
                 row, issues = map_batch_result(result)
                 category = 'ready' if row['status'] == 'READY' else 'review' if row['status'] == 'NEEDS_REVIEW' else 'failed'
-                writers[category].append({**row, 'relative_path': result.relative_path,
+                writers[category].append({**row, 'relative_path': (identity_root / result.relative_path).as_posix(),
                     'document_id': result.document_id, 'description': description(result, row, issues)})
             count = sum(writer.count for writer in writers.values())
             if expected_records is not None and count != expected_records:

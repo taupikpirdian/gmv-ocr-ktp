@@ -5,7 +5,7 @@ from .normalizer import DATE_PATTERN
 from .spatial_parser import TextRow, can_continue
 
 SIM_TITLE = re.compile(r"\b(?:SURAT\s+IZIN\s+MENGEMUDI|DRIVING\s+LICENSE)\b", re.I)
-SIM_NUMBER = re.compile(r"\bNO\.?\s*SIM\b", re.I)
+SIM_NUMBER = re.compile(r"\bNO\.?\s*S[I1/]M\b", re.I)
 
 _GENDER_TOKEN = re.compile(r"\b(PRIA|WANITA)\s*$", re.I)
 _BARE_NUMBER = re.compile(r"^\s*:?\s*([0-9][0-9 -]{9,24})\s*$")
@@ -25,7 +25,7 @@ _SIM_LABELS = tuple((name, re.compile(r'^\s*' + label + _VALUE, re.I)) for name,
     ('tanggal_lahir', r'[TI]GL\.?\s*LAHIR\b'),
     ('tinggi', r'TINGGI\b'),
     ('pekerjaan', r'PEKERJAAN\b'),
-    ('no_sim', r'-?\s*NO\.?\s*SIM\b'),
+    ('no_sim', r'-?\s*NO\.?\s*S[I1/]M\b'),
     ('berlaku_hingga', r'BERLAKU\s*(?:S\s*/?\s*D|HINGGA)\b'),
 ))
 
@@ -53,6 +53,9 @@ def is_sim_document(rows: list[TextRow]) -> bool:
 
 def extract_sim_candidates(rows: list[TextRow]) -> dict[str, list[Candidate]]:
     """Extract SIM fields into the shared internal candidate dictionary."""
+    numbered = extract_numbered_sim_candidates(rows)
+    if numbered is not None:
+        return numbered
     candidates: dict[str, list[Candidate]] = {}
     after_expiry = False
     in_footer = False
@@ -76,11 +79,15 @@ def extract_sim_candidates(rows: list[TextRow]) -> dict[str, list[Candidate]]:
 
         matched_field = None
         matched_value = None
+        value_sources = []
         for field, pattern in _SIM_LABELS:
             m = pattern.match(text)
             if m:
                 matched_field = field
                 matched_value = m[1].strip(" :|;")
+                if matched_value:
+                    start = row.text.find(matched_value, m.start(1))
+                    value_sources = row.sources(start, start+len(matched_value))
                 break
 
         if matched_field == "alamat":
@@ -127,10 +134,12 @@ def extract_sim_candidates(rows: list[TextRow]) -> dict[str, list[Candidate]]:
                         and (matched_field != 'no_sim' or _standalone_number(value))
                         and (matched_field != 'tanggal_lahir' or DATE_PATTERN.fullmatch(value))):
                     matched_value = value
+                    value_sources = following.sources(0, len(following.text))
                     sources = sorted(set(sources + following.sources(0, len(following.text))))
                     i += 1
             if matched_value:
-                candidates.setdefault(matched_field, []).append(Candidate(matched_value, sources, "exact"))
+                candidates.setdefault(matched_field, []).append(Candidate(matched_value, sources, "exact",
+                    value_sources=value_sources))
             if matched_field == "berlaku_hingga":
                 after_expiry = True
             i += 1
@@ -150,4 +159,56 @@ def extract_sim_candidates(rows: list[TextRow]) -> dict[str, list[Candidate]]:
                 candidates.setdefault("tanggal_penerbitan", []).append(Candidate(iss_match[2].strip(), sources, "regex"))
 
         i += 1
+    return candidates
+
+
+def extract_numbered_sim_candidates(rows: list[TextRow]) -> dict[str, list[Candidate]] | None:
+    """Modern SIM: numbered fields 1–6, with a 14-digit number above field 1."""
+    numbered = [(index,re.match(r'^([1-6])\s*[.)]\s*(.+)$',row.text)) for index,row in enumerate(rows)]
+    numbered = [(index,match) for index,match in numbered if match]
+    if not any(match[1] == '1' for _,match in numbered) or not any(
+            match[1] == '2' and DATE_PATTERN.search(match[2]) for _,match in numbered):
+        return None
+    title = next((index for index,row in enumerate(rows) if SIM_TITLE.search(row.text)),None)
+    first = min(index for index,_ in numbered)
+    if title is None or first <= title:
+        return None
+    candidates = {}
+    mapping = {'1':'nama_lengkap','2':'birth','4':'alamat','5':'pekerjaan','6':'tempat_penerbitan'}
+    for index,match in numbered:
+        row = rows[index]
+        sources = row.sources(0,len(row.text))
+        value_sources = row.sources(match.start(2),match.end(2))
+        value = match[2]
+        field = mapping.get(match[1])
+        if match[1] == '3':
+            gender = _GENDER_TOKEN.search(value)
+            if gender:
+                candidates.setdefault('jenis_kelamin',[]).append(Candidate(
+                    'LAKI-LAKI' if gender[1].upper() == 'PRIA' else 'PEREMPUAN',sources,'regex',value_sources=value_sources))
+            blood = re.match(r'^(AB|A|B|O)\b',value,re.I)
+            if blood:
+                candidates.setdefault('golongan_darah',[]).append(Candidate(blood[1].upper(),sources,'regex',value_sources=value_sources))
+        elif field:
+            if field == 'alamat':
+                end = next((following for following,_ in numbered if following > index),len(rows))
+                for following in range(index+1,end):
+                    if not can_continue(rows[following-1],rows[following]):
+                        break
+                    value += ' '+rows[following].text
+                    extra = rows[following].sources(0,len(rows[following].text))
+                    sources += extra;value_sources += extra
+            candidates.setdefault(field,[]).append(Candidate(value,sources,'regex',value_sources=value_sources))
+            if field == 'alamat':
+                rt_rw = _RT_RW_IN_ADDR.search(value)
+                if rt_rw:
+                    for name,part in [('rt',rt_rw[1]),('rw',rt_rw[2])]:
+                        candidates.setdefault(name,[]).append(Candidate(part,sources,'regex',value_sources=value_sources))
+    for row in rows[title+1:first]:
+        if re.fullmatch(r'[0-9]{4}[- ][0-9]{4}[- ][0-9]{6}|[0-9]{14}',row.text):
+            candidates.setdefault('no_sim',[]).append(Candidate(row.text,row.sources(0,len(row.text)),'regex'))
+    issuer = max((index for index,match in numbered if match[1] == '6'),default=len(rows))
+    for row in rows[issuer+1:]:
+        if DATE_PATTERN.fullmatch(row.text):
+            candidates.setdefault('berlaku_hingga',[]).append(Candidate(row.text,row.sources(0,len(row.text)),'regex'))
     return candidates

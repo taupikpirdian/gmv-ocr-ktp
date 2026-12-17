@@ -148,7 +148,11 @@ class KTPParser:
                 value = next(iter(distinct))
                 setattr(result.data, name, value)
                 sources = sorted({source for _, candidate in values for source in candidate.sources})
-                confidences = [ocr.lines[source].confidence for source in sources]
+                # Keep label observations in provenance, but score only the
+                # observations that contain the value when separately available.
+                value_sources = {source for _, candidate in values for source in
+                    (candidate.value_sources if candidate.value_sources is not None else candidate.sources)}
+                confidences = [ocr.lines[source].confidence for source in value_sources]
                 result.field_confidence[name] = min(confidences) if confidences and all(c is not None for c in confidences) else None
                 result.field_sources[name] = sources
                 similarities = [candidate.similarity for _, candidate in values if candidate.similarity is not None]

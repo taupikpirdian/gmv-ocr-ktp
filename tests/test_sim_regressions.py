@@ -7,6 +7,7 @@ from ktp_extractor.models.ktp_data import ALL_FIELDS
 from ktp_extractor.models.ocr_result import OCRLine, OCRResult
 from ktp_extractor.parsers.ktp_parser import KTPParser
 from ktp_extractor.validators.ktp_validator import KTPValidator
+from ktp_extractor.validators.validation_rules import ValidationRules, ReviewRules
 
 
 def parse_sim(*body, default_fields=False, confidence=.98):
@@ -30,11 +31,12 @@ def test_invalid_sim_number_requires_review(number):
 
 
 def test_sim_number_confidence_is_required():
+    rules=ValidationRules(review=ReviewRules(low_priority_field_confidence=True))
     extraction = parse_sim('No. SIM : 001234567890')
     extraction.field_confidence['no_sim'] = .85
-    assert KTPValidator().validate(extraction).validation_status == 'NEEDS_REVIEW'
+    assert KTPValidator(rules).validate(extraction).validation_status == 'NEEDS_REVIEW'
     extraction.field_confidence['no_sim'] = None
-    assert KTPValidator().validate(extraction).validation_status == 'NEEDS_REVIEW'
+    assert KTPValidator(rules).validate(extraction).validation_status == 'NEEDS_REVIEW'
 
 
 def test_default_scan_extracts_sim_number():

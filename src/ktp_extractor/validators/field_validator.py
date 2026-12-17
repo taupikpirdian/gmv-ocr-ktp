@@ -4,7 +4,7 @@ import re
 import unicodedata
 from ktp_extractor.models.validation_result import FieldValidationResult, ValidationIssue
 from ktp_extractor.parsers.field_labels import COMPILED
-from ktp_extractor.parsers.normalizer import valid_sim_number
+from ktp_extractor.parsers.normalizer import valid_sim_number, valid_occupation
 from .validation_rules import ValidationRules
 
 TEXT_FIELDS = frozenset({"nama_lengkap", "tempat_lahir", "alamat", "kelurahan_desa", "kecamatan",
@@ -124,6 +124,8 @@ class FieldValidator:
                     issue("AMBIGUOUS_NIK", "ambiguous", "WARNING")
             return FieldValidationResult(status, issues=issues), value
         normalized = unicodedata.normalize("NFC", value).strip()
+        if name == 'pekerjaan' and not valid_occupation(value):
+            issue('INVALID_OCCUPATION_FORMAT', 'invalid')
         if name == "nama_lengkap" and not any(ch.isalpha() for ch in value):
             issue("INVALID_NAME_FORMAT", "invalid")
         if name in {"nama_lengkap", "alamat"} and label_contamination(value, address=name == "alamat"):

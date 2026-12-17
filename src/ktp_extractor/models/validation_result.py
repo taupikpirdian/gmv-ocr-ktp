@@ -13,6 +13,7 @@ ISSUE_MESSAGES = {
     "INVALID_NIK_LENGTH": "NIK length does not meet the 16-digit format.",
     "INVALID_NIK_CHARACTERS": "NIK must be a string containing ASCII digits only.",
     "INVALID_SIM_FORMAT": "SIM number must contain 10 to 16 ASCII digits, with optional spaces or hyphens.",
+    "INVALID_OCCUPATION_FORMAT": "Occupation must contain letters without any numeric characters.",
     "AMBIGUOUS_NIK": "NIK contains uncertain characters or conflicting candidates.",
     "INVALID_NAME_FORMAT": "Name must contain readable letters.",
     "INVALID_DATE_FORMAT": "Birth date must use a complete ISO date.",

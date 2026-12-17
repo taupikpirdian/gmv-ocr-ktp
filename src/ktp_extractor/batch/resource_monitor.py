@@ -5,6 +5,7 @@ import shutil
 from time import monotonic
 import psutil
 from .configuration import ResourceConfig
+from ktp_extractor.utils.sensors import HardwareSensors
 
 
 class ResourceMonitor:
@@ -12,6 +13,8 @@ class ResourceMonitor:
         self.output=output;self.config=config;self.clock=clock;self.last_at=None
         self.peak_rss=0;self.cpu_sum=0.;self.cpu_count=0;self.peak_cpu=None;self.minimum_available=None
         self.first_rss=None;self.last_rss=None;self.samples=0;self.children_observable=True
+        self.sensors=HardwareSensors();self.peak_temperature=None
+        self.last_sensors={'temperature_celsius':None,'fan_speeds_rpm':None}
         psutil.cpu_percent(None)
 
     def sample(self,active_workers: int = 0,force: bool = False) -> dict | None:
@@ -35,18 +38,23 @@ class ResourceMonitor:
         self.minimum_available=memory.available if self.minimum_available is None else min(self.minimum_available,memory.available)
         if cpu is not None:
             self.cpu_sum+=cpu;self.cpu_count+=1;self.peak_cpu=cpu if self.peak_cpu is None else max(self.peak_cpu,cpu)
+        self.last_sensors=self.sensors.sample()
+        temperature=self.last_sensors['temperature_celsius']
+        if temperature is not None:
+            self.peak_temperature=temperature if self.peak_temperature is None else max(self.peak_temperature,temperature)
         return {"monotonic_seconds":now,"total_memory_bytes":memory.total,"available_memory_bytes":memory.available,
                 "system_memory_percent":memory.percent,"system_cpu_percent":cpu,
                 "coordinator_rss_bytes":root_rss,"child_rss_bytes":child_rss,"application_rss_bytes":rss,
                 "child_processes_observable":self.children_observable,"active_workers":active_workers,
-                "free_disk_bytes":shutil.disk_usage(self.output).free,"temperature_celsius":None,"thermal_pressure":None}
+                "free_disk_bytes":shutil.disk_usage(self.output).free,**self.last_sensors,"thermal_pressure":None}
 
     def summary(self) -> dict:
         return {"sample_count":self.samples,"peak_application_rss_bytes":self.peak_rss,
                 "average_system_cpu_percent":self.cpu_sum/self.cpu_count if self.cpu_count else None,
                 "peak_system_cpu_percent":self.peak_cpu,"minimum_available_memory_bytes":self.minimum_available,
                 "first_application_rss_bytes":self.first_rss,"last_application_rss_bytes":self.last_rss,
-                "child_processes_observable":self.children_observable,"temperature_celsius":None,"thermal_pressure":None}
+                "child_processes_observable":self.children_observable,**self.last_sensors,
+                "peak_temperature_celsius":self.peak_temperature,"thermal_pressure":None}
 
 
 class ResourceGuard:

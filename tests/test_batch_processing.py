@@ -100,8 +100,20 @@ def test_guard():
 
 def test_monitor(tmp_path):
     monitor=ResourceMonitor(tmp_path,ResourceConfig());sample=monitor.sample(force=True)
-    assert sample['application_rss_bytes']>0 and sample['temperature_celsius'] is None
+    assert sample['application_rss_bytes']>0
+    assert sample['temperature_celsius'] is None or 0<sample['temperature_celsius']<150
     assert monitor.sample() is None
+
+
+def test_monitor_records_available_hardware_sensors(tmp_path):
+    class Sensors:
+        def sample(self):return {'temperature_celsius':68.5,'fan_speeds_rpm':[2700.,2900.]}
+    monitor=ResourceMonitor(tmp_path,ResourceConfig())
+    monitor.sensors=Sensors()
+    sample=monitor.sample(force=True)
+    assert sample['temperature_celsius']==68.5
+    assert sample['fan_speeds_rpm']==[2700.,2900.]
+    assert monitor.summary()['peak_temperature_celsius']==68.5
 
 @pytest.mark.parametrize('code,retryable',[('TEMPORARY_OCR_ERROR',True),('CORRUPT_IMAGE',False),('INVALID_NIK',False),('IMAGE_NOT_FOUND',False)])
 def test_retry(code,retryable):

@@ -79,10 +79,10 @@
       "missing_priority_field": true,
       "invalid_priority_field": true,
       "ambiguous_priority_field": true,
-      "low_priority_field_confidence": true,
+      "low_priority_field_confidence": false,
       "unknown_document_type": true,
-      "invalid_optional_field": true,
-      "ambiguous_optional_field": true,
+      "invalid_optional_field": false,
+      "ambiguous_optional_field": false,
       "missing_optional_field": false,
       "low_optional_field_confidence": false,
       "unknown_optional_field_confidence": false

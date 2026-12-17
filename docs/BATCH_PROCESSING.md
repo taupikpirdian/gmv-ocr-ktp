@@ -1,5 +1,11 @@
 # Batch Processing — Tahap 3
 
+Kolom pekerjaan dikosongkan bila nilai OCR mengandung angka (termasuk tanggal seperti `08-02-20-12`) atau tidak mengandung huruf. Angka tidak dihapus untuk membentuk pekerjaan baru. Aturan berlaku pada validasi scan dan ekspor ulang hasil lama, dengan data OCR asli tetap tersimpan. Pekerjaan merupakan field opsional, sehingga pengosongan ini sendiri tidak mewajibkan review.
+
+Seluruh field identitas hasil ekspor memakai pembersihan simbol sisa OCR, termasuk di tengah nilai: `_: KARYAWAN SWASTA` menjadi `KARYAWAN SWASTA`. Huruf, angka, serta tanda baca bermakna dalam nama, gelar, alamat, nomor SIM, dan tanggal dipertahankan. Spasi dirapikan dan nilai yang hanya berisi simbol dikosongkan. Nama/path file, kode status, dan data OCR asli tetap dipertahankan.
+
+Kolom **Lokasi File** di ketiga workbook memakai `identities/{folder_input}/{relative_path}`, misalnya `identities/2017/foto.jpg`. Subfolder input tetap dipertahankan, misalnya `identities/2017/pelanggan/foto.jpg`. Nama folder input diambil dari `input_path`; saat ekspor ulang dibaca dari `summary.json`. Manifest tetap menyimpan relative path asli.
+
 Hasil READY juga disalin terkompres ke `success-images/` saat finalisasi JSON dengan `--save-results`, memakai pengaturan yang sama dengan review-images. Item dengan review tambahan dari mapper tetap di review-images. `success_images.csv` menyimpan lokasi/ukuran/status kompresi dan `summary.json` mencatat `success_images_directory` serta `success_images`. Untuk run lama: `python -m ktp_extractor.cli copy-success-images --run <folder_run> [--input <folder_input_sekarang>]`.
 
 Salinan `failure-images/` juga dikompres memakai pengaturan review-images (JPEG quality75, sisi maksimal1600, PNG optimize). File sumber tetap utuh. `copy-failure-images` dapat mengompres salinan asli dari run lama; tujuan yang sudah berisi data lain tidak ditimpa. Gambar yang tidak dapat didekode tetap disalin utuh dengan status UNREADABLE. `failure_images.csv` mencatat ukuran/status per file dan `summary.json` menyimpan statistik `failure_images`.
@@ -52,13 +58,21 @@ Worker death dideteksi melalui lifecycle/Pipe; assigned job mendapatkan safe fai
 
 ## Resource guard dan kontrol
 
-psutil mengukur total/available/system RAM, system CPU, coordinator + recursive child RSS, free disk dan active workers. CPU sample pertama N/A; temperature/thermal pressure selalu N/A jika tidak tersedia. CPU tinggi tidak memicu forced termination. System memory termasuk aplikasi lain. RSS adalah sampled process-tree RSS; shared pages dapat double count dan layanan macOS/Vision di luar tree mungkin tidak tercakup. Peak adalah peak sample, bukan jaminan menangkap setiap spike.
+psutil mengukur total/available/system RAM, system CPU, coordinator + recursive child RSS, free disk dan active workers. CPU sample pertama N/A. Suhu CPU dan RPM kipas dibaca melalui AppleSMC pada macOS jika tersedia; akses sensor yang ditolak atau tidak didukung menghasilkan N/A tanpa menghentikan OCR. Thermal pressure tetap N/A. CPU tinggi tidak memicu forced termination. System memory termasuk aplikasi lain. RSS adalah sampled process-tree RSS; shared pages dapat double count dan layanan macOS/Vision di luar tree mungkin tidak tercakup. Peak adalah peak sample, bukan jaminan menangkap setiap spike.
+
+Progress terminal menampilkan resource pada baris tersendiri: `CPU sistem` (%), `RAM sistem` (% dan used/total GiB berdasarkan total dikurangi available), serta `RAM OCR` (RSS coordinator dan worker dalam GiB). Angka terakhir tetap terlihat di antara interval pengukuran; default resource diperbarui setiap 2 detik. Baris status, jumlah hasil, dan kecepatan dipisahkan agar resource tetap terbaca di terminal 80 kolom. CPU sistem mencakup seluruh aplikasi; RAM OCR hanya process tree aplikasi ini. Mulai proses batch baru untuk memakai tampilan yang diperbarui.
+
+Baris `Suhu CPU` menampilkan suhu tertinggi dari sensor CPU `Tp01`–`Tp16` yang tersedia pada Apple Silicon, atau `TC0P` pada Intel; suhu ini bukan rata-rata seluruh chip. `Kipas 1`, `Kipas 2`, dan seterusnya menampilkan RPM aktual dari `F0Ac`, `F1Ac`, dan seterusnya sesuai `FNum`. Angka 0 RPM adalah pembacaan sah; tanpa kipas ditampilkan hanya jika jumlah kipas terbaca 0. Reader memakai IOKit/ctypes bawaan tanpa instalasi paket tambahan atau sudo, dan hanya menjalankan perintah baca/key-info AppleSMC. Ketersediaan bergantung model Mac dan izin OS. Bentuk ABI dan tipe sensor dapat dibandingkan dengan [go-smc](https://github.com/caseymrm/go-smc). Tidak ada perubahan kontrol kipas atau aturan pause/stop otomatis.
+
+`resource_metrics.csv` mencatat `temperature_celsius` dan `fan_speeds_rpm` (array JSON per indeks kipas, atau null bila tidak tersedia). Bagian `resources` pada `batch_summary.json` menyimpan pembacaan sensor terakhir dan `peak_temperature_celsius`; nilai yang tidak tersedia tetap null.
 
 Memory85% menghentikan submission; in-flight diselesaikan. Resume hanya <=70% (hysteresis). Warning75% aman tanpa data pribadi. User pause dan resource pause independen; user resume tidak mem-bypass resource guard. Disk minimum diperiksa untuk seluruh report/output. Resource pause mempunyai timeout agar batch tidak macet tanpa batas; keyboard tetap responsif.
 
 Pada TTY: P pause, R resume, Q stop. Non-TTY memakai public `BatchControl.pause/resume/stop()` dari thread/controller dalam sesi yang sama. Ctrl+C ditangani parent sebagai graceful stop; original signal dan terminal mode dipulihkan. Pause hanya submission, tidak menyela OCR in-flight. Stop mencegah retry/submission baru, menyelesaikan in-flight, menandai pending sebagai CANCELLED, flush dan menulis partial summary. Tidak ada resume setelah proses ditutup.
 
 State: INITIALIZING, SCANNING (metadata phase), RUNNING, PAUSING, PAUSED, STOPPING, COMPLETED, CANCELLED, FAILED. CLI pertama merender setelah inventory metadata tersedia. Total metadata scanning bukan progress OCR.
+
+Nomor SIM yang tidak tertangkap karena observasi OCR masa berlaku menumpangi baris nomor mendapatkan maksimal satu retry area teks, memakai instance Apple Vision yang sama. Ini pemulihan ekstraksi internal, bukan retry job/worker dan tidak menambah `retry_attempts`. Dokumen lain tetap satu pembacaan; tambahan durasi dihitung dalam `ocr_ms` dan total processing. Detail syarat dan pembatasan ada di KTP_PARSER.md.
 
 Progress memakai actual terminal outcomes; processed=READY+NEEDS_REVIEW+FAILED+UNSUPPORTED, cancelled terpisah; pending=selected total-terminal. Retry tidak menambah processed. EMA throughput alpha0,3 diperbarui minimal0,5 detik; ETA N/A sebelum dua hasil atau saat pause/stop. Display dibatasi configured interval. Overall images/s=processed/actual elapsed; cancelled tidak dihitung throughput.
 

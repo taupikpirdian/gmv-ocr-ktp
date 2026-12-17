@@ -76,10 +76,10 @@ class KTPValidator(BaseValidator):
                 priority = name in priority_fields
                 if field.ocr_confidence is None:
                     field.issues.append(ValidationIssue("UNKNOWN_FIELD_CONFIDENCE", name, "WARNING",
-                        priority or self.rules.review.unknown_optional_field_confidence))
+                        self.rules.review.low_priority_field_confidence if priority else self.rules.review.unknown_optional_field_confidence))
                 elif field.ocr_confidence < (self.rules.confidence.priority_minimum if priority else self.rules.confidence.medium):
                     field.issues.append(ValidationIssue("LOW_FIELD_CONFIDENCE", name, "WARNING",
-                        priority or self.rules.review.low_optional_field_confidence))
+                        self.rules.review.low_priority_field_confidence if priority else self.rules.review.low_optional_field_confidence))
             result.field_results[name] = field
         for name in priority_fields:
             field = result.field_results.get(name)
@@ -97,7 +97,11 @@ class KTPValidator(BaseValidator):
             elif warning.code == "UNSUPPORTED_DOCUMENT":
                 result.issues.append(ValidationIssue(warning.code, severity="INFO", requires_review=False))
             elif warning.code in self.rules.critical_warning_codes:
-                result.issues.append(ValidationIssue(warning.code, warning.field))
+                field = result.field_results.get(warning.field)
+                value_resolves_label = warning.code == 'AMBIGUOUS_LABEL' and field is not None and field.status == 'valid'
+                result.issues.append(ValidationIssue(warning.code, warning.field, "WARNING",
+                    not value_resolves_label and (warning.field in priority_fields or (warning.field is not None and
+                        field_validator.review_for(warning.field, "ambiguous")))))
             elif warning.field in result.field_results and warning.code in {
                     "INVALID_DATE_FORMAT", "INVALID_NIK_FORMAT", "AMBIGUOUS_NIK", "AMBIGUOUS_DATE", "MULTIPLE_FIELD_CANDIDATES"}:
                 state = "ambiguous" if warning.code in {"AMBIGUOUS_NIK", "AMBIGUOUS_DATE", "MULTIPLE_FIELD_CANDIDATES"} else "invalid"
@@ -105,12 +109,13 @@ class KTPValidator(BaseValidator):
                 if not any(i.code == warning.code and i.field == warning.field for i in result.issues):
                     result.issues.append(issue)
             elif warning.code == "LOW_OCR_CONFIDENCE":
-                needs_review = warning.field is None or warning.field in priority_fields or self.rules.review.low_optional_field_confidence
+                needs_review = (self.rules.review.low_priority_field_confidence if warning.field in priority_fields
+                                else self.rules.review.low_optional_field_confidence)
                 result.issues.append(ValidationIssue(warning.code, warning.field, "WARNING", needs_review))
             elif warning.code == "BOUNDING_BOX_UNAVAILABLE":
                 result.issues.append(ValidationIssue(warning.code, severity="INFO", requires_review=False))
         if source.status == "needs_review" and not source.warnings and not any(i.requires_review for i in result.issues):
-            result.issues.append(ValidationIssue("PARSER_REVIEW_REQUIRED"))
+            result.issues.append(ValidationIssue("PARSER_REVIEW_REQUIRED", requires_review=False))
         if source.document_type == "unknown":
             result.issues.append(ValidationIssue("DOCUMENT_TYPE_UNKNOWN"))
         if source.ocr_status == "unknown":

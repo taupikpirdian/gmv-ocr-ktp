@@ -2,7 +2,8 @@
 from datetime import date, datetime
 from pathlib import Path
 import re
-from ktp_extractor.parsers.normalizer import DATE_PATTERN, valid_sim_number
+import unicodedata
+from ktp_extractor.parsers.normalizer import DATE_PATTERN, valid_sim_number, valid_occupation
 from ktp_extractor.models.validation_result import OPTIONAL_OUTPUT_FIELDS
 
 FIELD_MAPPING = {
@@ -43,7 +44,18 @@ def iso_date(value) -> str | None:
 
 
 def clean_string(value) -> str | None:
-    return value.strip() or None if isinstance(value, str) else None
+    if not isinstance(value, str):
+        return None
+    # Apply the same noise policy to every exported identity field, including
+    # symbols inside values. Keep meaningful name/address/date punctuation.
+    cleaned = ''.join(ch if (ch.isalnum() or ch.isspace()
+        or unicodedata.category(ch).startswith('M') or ch in ".,'’-/()&:") else ' '
+        for ch in value)
+    # A colon is meaningful inside an address token (A:3), not as a separator.
+    cleaned = re.sub(r'(?<!\w):|:(?!\w)', ' ', cleaned)
+    cleaned = ' '.join(cleaned.split())
+    cleaned = re.sub(r'^[^\w]+', '', cleaned).rstrip(" ,:-/(&'’")
+    return cleaned or None
 
 
 def phone_from_filename(source_file: str) -> str | None:
@@ -83,6 +95,10 @@ class GMVOutputMapper:
                 result[output] = 'WNI'
                 continue
             value = data.get(internal)
+            # Check original evidence before symbol cleanup, including old saved
+            # results. Invalid optional occupations are blank, never repaired.
+            if internal == 'pekerjaan' and not valid_occupation(value):
+                continue
             state = metadata.get(internal, {}).get('status')
             conflicting = len({str(v) for v in payload.get('field_candidates', {}).get(internal, [])}) > 1
             uncertain = any(w.get('field') == internal and w.get('code') in {
@@ -131,6 +147,13 @@ class GMVOutputMapper:
             result['valid_until'] = None
             if expiry:suppressed.append({'field': 'berlaku_hingga', 'code': 'EXPORT_FIELD_SUPPRESSED'})
         raw_status = str(payload.get('validation_status', '')).upper()
+        # Optional values may be blank without changing the document disposition.
+        # Only suppression of the document's identity fields blocks READY.
+        priority_fields = {'nama_lengkap', 'no_sim' if result['document_type'] == 'SIM' else 'nik'}
+        priority_fields.update(payload.get('validation_policy', {}).get('priority_fields', []))
+        if result['document_type'] == 'SIM':
+            priority_fields.discard('nik')
+        suppressed = [issue for issue in suppressed if issue['field'] in priority_fields]
         if result['document_type'] == 'SIM' and result['no_sim'] is None:
             suppressed.append({'field': 'no_sim', 'code': 'MISSING_PRIORITY_FIELD'})
         if suppressed or raw_status == 'NEEDS_REVIEW':

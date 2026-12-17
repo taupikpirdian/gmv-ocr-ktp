@@ -132,7 +132,7 @@ class JSONExportWriter(BatchResultWriter):
         partial = summary['status'] != 'COMPLETED'
         results = self.results.finalize(partial)
         failures = self.failed.finalize(partial)
-        excel, excel_records = export_run_excel(self.directory, partial, self.written)
+        excel, excel_records = export_run_excel(self.directory, partial, self.written, input_path=self.input_path)
         failure_images = compress_failure_images(self.directory, Path(self.input_path)) if self.input_path else None
         review_images = copy_review_images(self.directory, Path(self.input_path)) if self.input_path else None
         success_images = copy_success_images(self.directory, Path(self.input_path)) if self.input_path else None

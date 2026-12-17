@@ -1,4 +1,5 @@
 """Synthetic filenames and values only; verify the persisted OOXML cells."""
+import csv
 import json
 import stat
 from xml.etree import ElementTree as ET
@@ -90,12 +91,14 @@ def test_all_dispositions_phone_reason_and_text_cells(tmp_path):
         'READY', 'NEEDS_REVIEW', 'FAILED', 'UNSUPPORTED', 'FAILED', 'CANCELLED']
     assert rows[1]['C'] == rows[2]['C'] == '081234567890'
     assert rows[1]['B'] != rows[2]['B']
+    assert rows[1]['B'] == 'identities/a/081234567890-1.jpg'
+    assert rows[2]['B'] == 'identities/b/081234567890-1.jpg'
     assert rows[3]['C'] == '089876543210' and rows[3]['F'] == 'CORRUPT_IMAGE'
     assert 'Gambar rusak' in rows[3]['E']
     assert 'MISSING_PRIORITY_FIELD' in rows[2]['E']
     assert 'Nomor HP tidak ditemukan' in rows[5]['E']
     assert rows[1]['H'] == '0000000000000000'
-    assert rows[1]['J'].startswith('=HYPERLINK') and rows[1]['P'] == '001'
+    assert rows[1]['J'].startswith('HYPERLINK') and rows[1]['P'] == '001'
     assert rows[6]['C'] == '+628111111111'
     assert all(row['E'] for row in rows[1:])
     assert sheet.find(f'{{{XML_NS}}}autoFilter').attrib['ref'] == 'A1:AF2'
@@ -169,6 +172,51 @@ def test_mapper_review_goes_to_review_workbook(tmp_path):
     rows, _ = read_rows(paths['review'])
     assert rows[1]['D'] == 'NEEDS_REVIEW'
     assert 'MISSING_PRIORITY_FIELD' in rows[1]['E']
+
+
+def test_excel_religion_has_no_ocr_boundary_symbols(tmp_path):
+    writer = JSONExportWriter(tmp_path)
+    writer.write(BatchResult(1, 'fictional', 1, 'COMPLETED', 'READY',
+        source_file='fictional.jpg', relative_path='fictional.jpg',
+        structured={'document_type': 'ktp', 'validation_status': 'READY',
+                    'data': {'agama': '* : BUDHA', 'nama_lengkap': "Dr. D'CONTOH, S.H.",
+                             'pekerjaan': '_: KARYAWAN SWASTA'}}))
+    writer.close()
+    paths, _ = export_run_excel(tmp_path)
+    rows, _ = read_rows(paths['ready'])
+    assert rows[1]['V'] == 'BUDHA'
+    assert rows[1]['J'] == "Dr. D'CONTOH, S.H."
+    assert rows[1]['X'] == 'KARYAWAN SWASTA'
+
+
+def test_excel_occupation_with_digits_is_left_blank(tmp_path):
+    writer = JSONExportWriter(tmp_path)
+    writer.write(BatchResult(1, 'fictional', 1, 'COMPLETED', 'READY',
+        source_file='fictional.jpg', relative_path='fictional.jpg',
+        structured={'document_type': 'ktp', 'validation_status': 'READY',
+                    'data': {'pekerjaan': '08-02-20-12'}}))
+    writer.close()
+    paths, _ = export_run_excel(tmp_path)
+    rows, _ = read_rows(paths['ready'])
+    assert 'X' not in rows[1]
+
+
+@pytest.mark.parametrize('saved_metadata', [False, True])
+def test_excel_identity_path_includes_input_folder(tmp_path, saved_metadata):
+    saved_run(tmp_path)
+    input_path = '/original/input/2017'
+    if saved_metadata:
+        (tmp_path/'summary.json').write_text(json.dumps({'input_path': input_path}))
+        paths, _ = export_run_excel(tmp_path)
+    else:
+        paths, _ = export_run_excel(tmp_path, input_path=input_path)
+    ready, _ = read_rows(paths['ready'])
+    failed, _ = read_rows(paths['failed'])
+    assert ready[1]['B'] == 'identities/2017/a/081234567890-1.jpg'
+    assert failed[1]['B'] == 'identities/2017/089876543210.jpg'
+    assert ready[1]['A'] == '081234567890-1.jpg'
+    with (tmp_path/'manifest.csv').open(newline='') as stream:
+        assert next(csv.DictReader(stream))['relative_path'] == 'a/081234567890-1.jpg'
 
 
 def test_xml_escape_control_characters_and_excel_limit(tmp_path):

@@ -3,7 +3,7 @@ from dataclasses import replace
 import json
 from ktp_extractor.models.extraction_result import ExtractionResult, ExtractionWarning
 from ktp_extractor.validators.ktp_validator import KTPValidator
-from ktp_extractor.validators.validation_rules import ValidationRules, ConfidenceRules
+from ktp_extractor.validators.validation_rules import ValidationRules, ConfidenceRules, ReviewRules
 
 
 def test_valid_and_non_destructive(validation_extraction,reference_date):
@@ -42,9 +42,10 @@ def test_missing_priority_and_optional(validation_extraction,reference_date):
 
 
 def test_low_or_unknown_priority_confidence(validation_extraction,reference_date):
+    rules=ValidationRules(review=ReviewRules(low_priority_field_confidence=True))
     for value,code in [(.79,"LOW_FIELD_CONFIDENCE"),(None,"UNKNOWN_FIELD_CONFIDENCE")]:
         validation_extraction.field_confidence["nik"]=value
-        result=KTPValidator(reference_date=reference_date).validate(validation_extraction)
+        result=KTPValidator(rules,reference_date=reference_date).validate(validation_extraction)
         assert result.validation_status=="NEEDS_REVIEW"
         assert code in result.review_reasons
 
@@ -105,11 +106,11 @@ def test_unresolved_parser_warning_is_not_silently_cleared(validation_extraction
     assert "INVALID_NIK_FORMAT" in result.review_reasons
 
 
-def test_unexplained_parser_review_marker(validation_extraction,reference_date):
+def test_parser_review_marker_does_not_block_readable_identity(validation_extraction,reference_date):
     validation_extraction.status="needs_review"
     result=KTPValidator(reference_date=reference_date).validate(validation_extraction)
-    assert result.validation_status=="NEEDS_REVIEW"
-    assert "PARSER_REVIEW_REQUIRED" in result.review_reasons
+    assert result.validation_status=="READY"
+    assert any(i.code=="PARSER_REVIEW_REQUIRED" and not i.requires_review for i in result.issues)
 
 
 def test_quality_assessor_failure_is_safe(validation_extraction,reference_date,monkeypatch):
@@ -143,7 +144,8 @@ def test_parser_retains_invalid_calendar_candidate_for_validation(reference_date
 
 def test_source_low_priority_warning_is_preserved(validation_extraction,reference_date):
     validation_extraction.add_warning("LOW_OCR_CONFIDENCE","nik")
-    result=KTPValidator(reference_date=reference_date).validate(validation_extraction)
+    rules=ValidationRules(review=ReviewRules(low_priority_field_confidence=True))
+    result=KTPValidator(rules,reference_date=reference_date).validate(validation_extraction)
     assert result.validation_status=="NEEDS_REVIEW"
     assert "LOW_OCR_CONFIDENCE" in result.review_reasons
     assert validation_extraction.field_confidence["nik"]==.96

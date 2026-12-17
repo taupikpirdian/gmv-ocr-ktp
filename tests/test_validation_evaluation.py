@@ -8,7 +8,7 @@ from ktp_extractor.config import ExtractionConfig
 from ktp_extractor.models.extraction_result import ExtractionResult
 from ktp_extractor.evaluation.validation_evaluator import assess_truth, profile_metrics, evaluate_validation_directory
 from ktp_extractor.validators.ktp_validator import KTPValidator
-from ktp_extractor.validators.validation_rules import ValidationRules
+from ktp_extractor.validators.validation_rules import ValidationRules, ReviewRules
 
 
 def authored_label():
@@ -23,7 +23,7 @@ def test_false_acceptance_and_false_review_denominators(validation_extraction,re
         if wrong:source.data.nama_lengkap="NAMA SALAH FIKTIF"
         source.field_confidence["nama_lengkap"]=score
         sources.append(source)
-    profiles=ValidationRules().threshold_profiles()
+    profiles=ValidationRules(review=ReviewRules(low_priority_field_confidence=True)).threshold_profiles()
     expected={"Relaxed":(1.,0.,0),"Balanced":(.5,1/3,20000),"Strict":(.5,2/3,30000)}
     for name,rules in profiles.items():
         results=[KTPValidator(rules,reference_date).validate(s) for s in sources]

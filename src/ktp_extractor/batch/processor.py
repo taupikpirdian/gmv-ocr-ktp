@@ -66,11 +66,11 @@ class BatchProcessor:
             details=TechnicalCSV(directory/'processing_metrics.csv',list(BatchResult(0,'',0,'',None).safe_dict())+['ocr_ms','parser_ms','validation_ms'])
             resource_fields=['elapsed_seconds','total_memory_bytes','available_memory_bytes','system_memory_percent','system_cpu_percent',
                 'coordinator_rss_bytes','child_rss_bytes','application_rss_bytes','child_processes_observable','active_workers',
-                'free_disk_bytes','temperature_celsius','thermal_pressure']
+                'free_disk_bytes','temperature_celsius','fan_speeds_rpm','thermal_pressure']
             resources=TechnicalCSV(directory/'resource_metrics.csv',resource_fields)
             monitor=ResourceMonitor(directory,cfg.resource);guard=ResourceGuard(cfg.resource);retry=RetryHandler(cfg.retry)
             pool=WorkerPool(cfg,self.extraction,self.validation,date.today(),first if warmup else None,collect_digest,self.runtime_factory)
-            pending=deque();errors=Counter();fatal=None;exhausted=False;startup_seconds=None
+            pending=deque();errors=Counter();fatal=None;exhausted=False;startup_seconds=None;latest_sample=None
             iterator=self.scanner(input,output,selected_limit).discover() if total else iter(())
             latency=[];latency_count=0;latency_sum=0.;rng=random.Random(0);last_update=0.;state='INITIALIZING';writer_broken=False
             def accept(result):
@@ -107,7 +107,9 @@ class BatchProcessor:
                         fatal=pool.fatal_code;self.control.stop()
                     sample=monitor.sample(pool.active)
                     if sample:
-                        try:resources.write({'elapsed_seconds':monotonic()-started,**sample})
+                        latest_sample=sample
+                        try:resources.write({'elapsed_seconds':monotonic()-started,**sample,
+                            'fan_speeds_rpm':json.dumps(sample.get('fan_speeds_rpm'),separators=(',',':'))})
                         except OSError:fatal='DISK_WRITE_ERROR';self.control.stop()
                         action=guard.update(sample)
                         if action in {'DISK_SPACE_LOW','RESOURCE_PAUSE_TIMEOUT'}:fatal=action;self.control.stop()
@@ -133,7 +135,7 @@ class BatchProcessor:
                             job=pending[index];del pending[index];job=job.start_attempt();tracker.start(job);pool.submit(slot,job)
                     now=monotonic()
                     if now-last_update>=cfg.progress.update_interval_seconds:
-                        if self.progress_callback:self.progress_callback(tracker.snapshot(state,pool.active),sample)
+                        if self.progress_callback:self.progress_callback(tracker.snapshot(state,pool.active),latest_sample)
                         last_update=now
                     if exhausted and not pending and not pool.active:break
                     sleep(.01)

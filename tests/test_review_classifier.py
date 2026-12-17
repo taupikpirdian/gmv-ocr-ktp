@@ -10,7 +10,7 @@ import pytest
     ("non_ktp","success","unsupported_document",None,"UNSUPPORTED"),
     ("non_ktp","failed","failed","OCR_ERROR","FAILED"),
     ("ktp","success","failed","PARSER_ERROR","FAILED"),
-    ("ktp","success","extracted","AMBIGUOUS_LABEL","NEEDS_REVIEW"),
+    ("ktp","success","extracted","AMBIGUOUS_LABEL","READY"),
     ("ktp","success","failed","EMPTY_OCR_RESULT","FAILED"),
     ("ktp","unknown","extracted",None,"NEEDS_REVIEW")])
 def test_status_precedence(validation_extraction,reference_date,document,ocr,status,warning,expected):
@@ -26,6 +26,6 @@ def test_optional_review_policy(validation_extraction,reference_date):
     validation_extraction.data.kewarganegaraan=None
     validation_extraction.field_candidates['kewarganegaraan']=['WNI','WNA']
     validation_extraction.add_warning('MULTIPLE_FIELD_CANDIDATES','kewarganegaraan')
-    assert KTPValidator(reference_date=reference_date).validate(validation_extraction).validation_status=="NEEDS_REVIEW"
-    rules=ValidationRules(review=ReviewRules(ambiguous_optional_field=False))
-    assert KTPValidator(rules,reference_date).validate(validation_extraction).validation_status=="READY"
+    assert KTPValidator(reference_date=reference_date).validate(validation_extraction).validation_status=="READY"
+    rules=ValidationRules(review=ReviewRules(ambiguous_optional_field=True))
+    assert KTPValidator(rules,reference_date).validate(validation_extraction).validation_status=="NEEDS_REVIEW"

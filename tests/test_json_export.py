@@ -26,6 +26,56 @@ def payload(**data):
     return {'document_type':'ktp','data':data,'field_results':{},'warnings':[]}
 
 
+@pytest.mark.parametrize('value,expected', [
+    ('* : BUDHA', 'BUDHA'), (' : * BUDHA * : ', 'BUDHA'),
+    ('• ： ISLAM |', 'ISLAM'), ('* : ', None),
+    ('_: KARYAWAN SWASTA', 'KARYAWAN SWASTA'),
+    ('= ¡ ¿ < % $ | ! " › + © ® # KARYAWAN _*| SWASTA', 'KARYAWAN SWASTA'),
+])
+def test_ocr_boundary_symbols_are_removed_from_export_values(value, expected):
+    source = payload(agama=value)
+    before = copy.deepcopy(source)
+    row, _ = GMVOutputMapper().map(source, 'fictional.jpg')
+    assert row['religion'] == expected
+    assert source == before
+
+
+@pytest.mark.parametrize('field', [
+    'nama_lengkap', 'tempat_lahir', 'alamat', 'kelurahan_desa', 'kecamatan',
+    'kabupaten_kota', 'provinsi', 'agama', 'status_perkawinan', 'pekerjaan', 'tempat_penerbitan',
+])
+def test_noise_cleaning_applies_to_every_text_field(field):
+    source = payload(**{field: '_: CONTOH_*| TEKS ©'})
+    before = copy.deepcopy(source)
+    row, _ = GMVOutputMapper().map(source, 'original_file.jpg')
+    assert row[FIELD_MAPPING[field]] == 'CONTOH TEKS'
+    assert source == before
+    assert row['source_file'] == 'original_file.jpg'
+
+
+@pytest.mark.parametrize('value', ['08-02-20-12', '2026-12-17', 'KARYAWAN 123', 'SWASTA ²',
+                                  'PEGAWAI １２', '***', 123])
+def test_invalid_occupation_is_blank_even_for_saved_ready_result(value):
+    source = payload(pekerjaan=value)
+    source['validation_status'] = 'READY'
+    original = copy.deepcopy(source)
+    row, issues = GMVOutputMapper().map(source, 'fictional.jpg')
+    assert row['occupation'] is None
+    assert row['status'] == 'READY' and not issues
+    assert source == original
+
+
+def test_export_cleaning_preserves_meaningful_punctuation():
+    source = payload(nama_lengkap="* : Dr. D'CONTOH, S.H.",
+                     alamat=': JL. CONTOH A:3 NO. 1/2 - BLOK B',
+                     pekerjaan='* : KARYAWAN SWASTA')
+    row, _ = GMVOutputMapper().map(source, 'original*:name.jpg')
+    assert row['name'] == "Dr. D'CONTOH, S.H."
+    assert row['address'] == 'JL. CONTOH A:3 NO. 1/2 - BLOK B'
+    assert row['occupation'] == 'KARYAWAN SWASTA'
+    assert row['source_file'] == 'original*:name.jpg'
+
+
 def test_exact_schema_mapping_and_no_mutation():
     values={key:'NILAI FIKTIF' for key in FIELD_MAPPING}
     values.update(nik='0000000000000000',no_sim='001234567890',tanggal_lahir='1953-11-05',jenis_kelamin='LAKI-LAKI',

@@ -1,4 +1,4 @@
-"""Single-image extraction: exactly one Vision inference, parser never re-runs OCR."""
+"""Single-image extraction with a bounded recovery for merged SIM number rows."""
 from pathlib import Path
 from datetime import date
 from typing import TYPE_CHECKING
@@ -53,6 +53,24 @@ class ExtractionPipeline:
             ocr.processing_time_ms = timing["ocr_ms"]
             result = self.parser.parse(ocr)
             timing["parser_ms"] = result.timing["parser_ms"]
+            if (result.document_type == 'sim' and 'no_sim' in result.enabled_fields
+                    and result.data.no_sim is None and not result.field_candidates.get('no_sim')
+                    and result.status != 'failed'):
+                from ktp_extractor.processors.sim_number_recovery import recover_sim_number
+                recovery_at = perf_counter()
+                try:
+                    with quiet_native():
+                        recovered = recover_sim_number(array,ocr,self.engine)
+                except Exception:
+                    # Recovery is optional; preserve the first pass for review.
+                    recovered = None
+                finally:
+                    timing['ocr_ms'] += (perf_counter()-recovery_at)*1000
+                if recovered is not None:
+                    candidate = self.parser.parse(recovered)
+                    timing['parser_ms'] += candidate.timing['parser_ms']
+                    if candidate.status != 'failed' and candidate.data.no_sim is not None:
+                        result = candidate
         except Exception as exc:
             result.processing_error_code = error_code(exc)
             result.add_warning(stage)

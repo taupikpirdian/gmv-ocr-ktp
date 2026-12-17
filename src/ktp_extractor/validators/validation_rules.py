@@ -25,10 +25,10 @@ class ReviewRules:
     missing_priority_field: bool = True
     invalid_priority_field: bool = True
     ambiguous_priority_field: bool = True
-    low_priority_field_confidence: bool = True
+    low_priority_field_confidence: bool = False
     unknown_document_type: bool = True
-    invalid_optional_field: bool = True
-    ambiguous_optional_field: bool = True
+    invalid_optional_field: bool = False
+    ambiguous_optional_field: bool = False
     missing_optional_field: bool = False
     low_optional_field_confidence: bool = False
     unknown_optional_field_confidence: bool = False
@@ -39,7 +39,7 @@ class ReviewRules:
         # These are required READY invariants, not bypass switches.
         if not all(getattr(self, name) for name in (
             "missing_priority_field", "invalid_priority_field", "ambiguous_priority_field",
-            "low_priority_field_confidence", "unknown_document_type")):
+            "unknown_document_type")):
             raise ValueError("required_ready_checks_cannot_be_disabled")
 
 

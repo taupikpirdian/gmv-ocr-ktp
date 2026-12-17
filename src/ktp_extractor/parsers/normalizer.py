@@ -17,14 +17,22 @@ def normalize_label(text: str) -> str:
 
 def normalize_nik(value: str) -> str:
     value = normalize_text(value)
-    # Joining digit-only OCR tokens changes spacing, never the characters/digit count.
-    return re.sub(r"\s+", "", value) if re.fullmatch(r"[0-9\s]+", value) else value
+    # Strip boundary noise and printed numeric separators only. Never replace
+    # letters with digits, insert missing digits, or truncate an identifier.
+    numeric = value.strip(' :*|;,.')
+    return re.sub(r'[ .-]', '', numeric) if re.fullmatch(r'[0-9]+(?:[ .-]+[0-9]+)*', numeric) else value
 
 
 def valid_sim_number(value) -> bool:
     """Conservative format check; retain observed digits and separators."""
     return (isinstance(value, str) and re.fullmatch(r'[0-9]+(?:[ -][0-9]+)*', value) is not None
             and 10 <= len(re.sub(r'[ -]', '', value)) <= 16)
+
+
+def valid_occupation(value) -> bool:
+    """Occupation must contain letters and must never contain numeric data."""
+    return (isinstance(value, str) and any(ch.isalpha() for ch in value)
+            and not any(ch.isnumeric() for ch in value))
 
 
 DATE_PATTERN = re.compile(r"(?<![0-9])([0-9]{1,2})[-/.]([0-9]{1,2})[-/.]([0-9]{4})(?![0-9])")

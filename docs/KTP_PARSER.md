@@ -2,7 +2,9 @@
 
 ## Runtime dan konfigurasi
 
-ExtractionPipeline hanya membuat AppleVisionEngine dengan Accurate, id-ID wajib, language correction true (configurable), dan offline guard aktif. Request diinisialisasi satu kali per instance. Satu gambar menghasilkan tepat satu inferensi; parser dan audit transkripsi tidak melakukan OCR. Tidak ada model tambahan, Paddle atau fallback OCR. Mode Fast dan Paddle hanya tersisa pada tool historis legacy_cli.
+ExtractionPipeline hanya membuat AppleVisionEngine dengan Accurate, id-ID wajib, language correction true (configurable), dan offline guard aktif. Request diinisialisasi satu kali per instance. Satu gambar biasanya menghasilkan satu inferensi; pengecualian terbatas untuk pemulihan nomor SIM dijelaskan di bawah. Parser dan audit transkripsi tidak melakukan OCR. Tidak ada model tambahan atau engine OCR lain. Mode Fast dan Paddle hanya tersisa pada tool historis legacy_cli.
+
+Jika nomor SIM aktif masih kosong, pipeline memeriksa apakah label `No. SIM` terpisah dan observasi OCR masa berlaku yang terlalu tinggi menumpanginya. Hanya pola ini memicu maksimal satu pembacaan tambahan atas area nilai nomor. Batas area mengikuti bounding box label dan observasi yang bertumpang tindih, menghindari kolom sidik jari; teks kecil diperbesar 3 kali. Hasil harus berupa satu nomor berformat sah tanpa kandidat yang bertentangan. Observasi asli tetap tersedia dan observasi baru dipetakan kembali ke koordinat gambar. Digit tidak diperbaiki atau ditebak. Gagal membaca area tetap NEEDS_REVIEW; kegagalan retry tidak menggagalkan hasil awal. Waktu tambahan masuk ke `ocr_ms` dan `parser_ms`; engine tetap diinisialisasi sekali.
 
 ExtractionConfig mengatur enabled_fields, priority_fields, fuzzy_threshold (0–100; default 85), language_correction dan PreprocessConfig Tahap 0. Konfigurasi file JSON eksplisit; CLI --fields mengganti daftar enabled, --language-correction/--no-language-correction mengganti flag. Priority fields yang dinonaktifkan tidak dipakai untuk status. Daftar field tidak dikenal/duplikat/empty ditolak. Parameter OCR engine/profile/language/offline selain konfigurasi wajib ditolak.
 
@@ -30,6 +32,10 @@ Bounding box pixel origin kiri atas dari Tahap 0 dipakai ulang. Fragment disorti
 
 Label dan value terpisah pada baris yang sama digabung lewat posisi; label terpisah N/I/K juga dapat direkonstruksi. Label tanpa value dapat mengambil satu baris berikutnya yang berdekatan dan sejajar. Address mengambil sampai empat continuation rows yang berdekatan, berhenti pada label berikutnya (termasuk field nonaktif), header atau footer yang dikenali. Jika label/value berada pada box yang sama, posisi karakter tidak ditebak dari panjang string; alignment memakai batas kiri box. Label tanpa colon yang jauh di kanan kolom label (>3 tinggi teks) diperlakukan sebagai value/continuation.
 
+Label identitas bukan syarat READY. Pada KTP dengan beberapa field pendukung, parser mengenali label NIK yang berubah satu karakter (misalnya NIR/NIX/VIK), atau nilai 16 digit tanpa label pada bagian identitas sebelum field lahir/alamat. Label nama rusak dikenali hanya di posisi antara NIK dan field body. Nama tanpa label dapat dibaca dari baris nilai yang berdekatan, sejajar kolom nilai, berisi huruf/tanda baca nama, dan berada di antara NIK dan body. Kandidat berbeda tetap dipertahankan sebagai konflik. Normalisasi nomor membersihkan noise tanda baca di batas, spasi serta titik/hyphen antar kelompok angka tanpa menambah, mengganti, atau memotong digit.
+
+SIM modern dengan field bernomor 1–6 dikenali dari judul SIM serta field nama (1) dan lahir (2). Nomor 14 digit dicari di antara judul dan field 1; header/footer lain tidak dipakai sebagai identitas. SIM lama menerima variasi OCR label `No. S/M`. Confidence rendah/unknown hanya informasi secara default; nilai identitas valid dan tidak berkonflik menentukan READY.
+
 Beberapa field dalam satu baris didukung dengan delimiter colon. Pasangan Jenis Kelamin/Gol. Darah juga didukung tanpa colon. Kata yang menyerupai label di dalam value tidak dipakai sebagai boundary tanpa separator eksplisit; gap antarfragment saja tidak cukup untuk memotong nama. Fuzzy hanya terhadap prefix label awal baris, bukan substring bebas pada nama/alamat. RapidFuzz ratio >= configurable threshold; kandidat label berbeda dengan selisih <=2 poin diperlakukan AMBIGUOUS_LABEL. Fuzzy tidak mengoreksi data identitas. Separator tidak lazim dapat dikenali lewat normalisasi prefix/fuzzy dengan similarity 1 bila hanya punctuation yang berbeda.
 
 ## Field extraction dan supported fields
@@ -46,7 +52,7 @@ non_ktp bila salah satu tiga baris awal menunjukkan tipe lain yang eksplisit (in
 
 ## Confidence dan provenance
 
-field_confidence = minimum confidence seluruh OCR line yang berkontribusi pada label/value field, termasuk continuation dan kandidat identik. Jika satu saja sumber tidak memiliki confidence, hasil null. Ini agregasi konservatif skor engine, bukan probabilitas kebenaran. Tidak ada nilai confidence buatan atau confidence threshold untuk status Tahap 1.
+field_confidence = minimum confidence OCR line yang memuat nilai field, termasuk continuation dan kandidat identik. Fragmen yang hanya berisi label tidak menurunkan confidence nilai yang terbaca jelas. Jika label dan nilai ada dalam satu observasi OCR, skor observasi tersebut tetap digunakan. Jika satu saja sumber nilai tidak memiliki confidence, hasil null. `field_sources` tetap menyimpan sumber label dan nilai untuk pelacakan. Ini agregasi skor engine, bukan probabilitas kebenaran. Tidak ada nilai confidence buatan atau confidence threshold untuk status Tahap 1.
 
 field_matching_quality terpisah: strategies label yang benar-benar digunakan; label_similarity hanya RapidFuzz ratio/100 pada fuzzy matching, null pada strategi lain. field_sources berisi index OCR line asal, tanpa raw text. Nilai confidence tidak boleh dianggap accuracy atau dijadikan dasar pemilihan language correction.
 
