@@ -17,7 +17,7 @@ COLUMNS = (
     ('source_file', 'Nama File'), ('relative_path', 'Lokasi File'),
     ('phone_number', 'No HP Nasabah'), ('status', 'Status'),
     ('description', 'Keterangan'), ('error_code', 'Kode Error'),
-    ('document_type', 'Jenis Dokumen'), ('nik', 'NIK'), ('no_sim', 'No. SIM'), ('name', 'Nama Nasabah'),
+    ('document_type', 'Jenis Dokumen'), ('identity_number', 'No Identitas'), ('name', 'Nama Nasabah'),
     ('birthplace', 'Tempat Lahir'), ('birthdate', 'Tanggal Lahir'),
     ('gender', 'Jenis Kelamin'), ('blood_type', 'Golongan Darah'),
     ('address', 'Alamat'), ('rt', 'RT'), ('rw', 'RW'), ('village', 'Kelurahan/Desa'),
@@ -60,6 +60,7 @@ def description(result: BatchResult, row: dict, issues: list[dict]) -> str:
         parts.append('Kewarganegaraan memakai fallback WNI sesuai permintaan pengguna; nilai OCR asli tetap tersimpan.')
     if payload.get('field_omissions'):
         labels=dict(COLUMNS)
+        labels.update(nik='No Identitas', no_sim='No Identitas')
         names=[labels[FIELD_MAPPING[name]] for name in payload['field_omissions'] if name in FIELD_MAPPING]
         parts.append('Kolom dikosongkan sesuai aturan pengguna: '+', '.join(names)+'.')
     if payload.get('field_fallbacks',{}).get('berlaku_hingga') and row.get('document_type') == 'KTP':
@@ -132,6 +133,8 @@ class ExcelWriter:
         cells = []
         for index, (key, _) in enumerate(COLUMNS, 1):
             value = row.get(key)
+            if key == 'identity_number' and not header:
+                value = row.get('no_sim' if row.get('document_type') == 'SIM' else 'nik')
             if key == 'valid_until' and row.get('is_lifetime') is True:
                 value = 'SEUMUR HIDUP'
             if value is None:

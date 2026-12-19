@@ -27,9 +27,15 @@ def normalize_nik(value: str) -> str:
 
 def valid_sim_number(value, document_type='sim') -> bool:
     """Conservative format check; retain observed digits and separators."""
-    return (isinstance(value, str) and re.fullmatch(r'[0-9]+(?:[ -][0-9]+)*', value) is not None
-            and (len(re.sub(r'[ -]', '', value)) == 8 if document_type == 'sim_au_nsw'
-                 else 10 <= len(re.sub(r'[ -]', '', value)) <= 16))
+    if not isinstance(value, str):
+        return False
+    if document_type == 'sim_au_nsw' and re.fullmatch(r'[0-9]{4}[A-Z]{2}', value):
+        return True
+    if re.fullmatch(r'[0-9]+(?:[ -][0-9]+)*', value) is None:
+        return False
+    length = len(re.sub(r'[ -]', '', value))
+    profile_lengths = {'sim_au_nsw':8, 'sim_au_vic':9}
+    return length == profile_lengths[document_type] if document_type in profile_lengths else 10 <= length <= 16
 
 
 def valid_occupation(value) -> bool:

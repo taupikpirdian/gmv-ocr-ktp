@@ -89,5 +89,5 @@ def test_recovered_npwp_business_name_survives_json_and_excel(tmp_path):
     paths, _ = export_run_excel(tmp_path)
     rows, _ = read_rows(paths['ready'])
     assert rows[1]['H'] == '01.234.567.8-901.000'
-    assert rows[1]['J'] == 'PT. USAHA FIKTIF'
-    assert rows[1]['AG'] == 'BUSINESS'
+    assert rows[1]['I'] == 'PT. USAHA FIKTIF'
+    assert rows[1]['AF'] == 'BUSINESS'

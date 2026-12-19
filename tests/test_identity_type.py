@@ -44,7 +44,7 @@ def test_final_tipe_column_in_ready_review_and_failed_workbooks(tmp_path):
     paths, _ = export_run_excel(tmp_path)
     for category, expected in [('ready', 'BUSINESS'), ('review', 'BUSINESS'), ('failed', 'INDIVIDUAL')]:
         rows, sheet = read_rows(paths[category])
-        assert list(rows[0])[-1] == 'AG'
-        assert rows[0]['AG'] == 'Tipe'
-        assert rows[1]['AG'] == expected
-        assert sheet.find(f'{{{XML_NS}}}autoFilter').attrib['ref'] == 'A1:AG2'
+        assert list(rows[0])[-1] == 'AF'
+        assert rows[0]['AF'] == 'Tipe'
+        assert rows[1]['AF'] == expected
+        assert sheet.find(f'{{{XML_NS}}}autoFilter').attrib['ref'] == 'A1:AF2'

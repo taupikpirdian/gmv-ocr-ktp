@@ -98,10 +98,10 @@ def test_all_dispositions_phone_reason_and_text_cells(tmp_path):
     assert 'MISSING_PRIORITY_FIELD' in rows[2]['E']
     assert 'Nomor HP tidak ditemukan' in rows[5]['E']
     assert rows[1]['H'] == '0000000000000000'
-    assert rows[1]['J'].startswith('HYPERLINK') and rows[1]['P'] == '001'
+    assert rows[1]['I'].startswith('HYPERLINK') and rows[1]['O'] == '001'
     assert rows[6]['C'] == '+628111111111'
     assert all(row['E'] for row in rows[1:])
-    assert sheet.find(f'{{{XML_NS}}}autoFilter').attrib['ref'] == 'A1:AG2'
+    assert sheet.find(f'{{{XML_NS}}}autoFilter').attrib['ref'] == 'A1:AF2'
     assert all(stat.S_IMODE(path.stat().st_mode) == 0o600 for path in paths.values())
     assert not list(tmp_path.glob('*.tmp'))
     with pytest.raises(FileExistsError):
@@ -184,9 +184,9 @@ def test_excel_religion_has_no_ocr_boundary_symbols(tmp_path):
     writer.close()
     paths, _ = export_run_excel(tmp_path)
     rows, _ = read_rows(paths['ready'])
-    assert rows[1]['V'] == 'BUDHA'
-    assert rows[1]['J'] == "Dr. D'CONTOH, S.H."
-    assert rows[1]['X'] == 'KARYAWAN SWASTA'
+    assert rows[1]['U'] == 'BUDHA'
+    assert rows[1]['I'] == "Dr. D'CONTOH, S.H."
+    assert rows[1]['W'] == 'KARYAWAN SWASTA'
 
 
 def test_excel_occupation_with_digits_is_left_blank(tmp_path):
@@ -228,4 +228,43 @@ def test_xml_escape_control_characters_and_excel_limit(tmp_path):
     writer.count = 1
     path = writer.finalize()
     rows, _ = read_rows(path)
-    assert rows[1]['J'] == 'FIKTIF & <é>'
+    assert rows[1]['I'] == 'FIKTIF & <é>'
+
+
+def test_excel_has_one_identity_column_for_every_document_type(tmp_path):
+    writer = JSONExportWriter(tmp_path)
+    cases = [
+        ('ktp', {'nik':'0000000000000001','no_sim':'001234567890'}, '0000000000000001'),
+        ('sim', {'nik':'0000000000000002','no_sim':'001234567891'}, '001234567891'),
+        ('sim_au_nsw', {'no_sim':'1234AB'}, '1234AB'),
+        ('sim_au_vic', {'no_sim':'000001234'}, '000001234'),
+        ('paspor', {'nik':'B 0000001'}, 'B 0000001'),
+        ('ktp_sg', {'nik':'S0000001A'}, 'S0000001A'),
+        ('identity_hk', {'nik':'A000001(2)'}, 'A000001(2)'),
+        ('sim', {'nik':'0000000000000003'}, None),
+        ('kartu_nama', {'nik':'0000000000000004','no_sim':'001234567890'}, None),
+    ]
+    for index,(kind,data,_) in enumerate(cases):
+        writer.write(BatchResult(index,f'doc_{index}',1,'COMPLETED','READY',
+            source_file=f'sample_{index:03d}.jpg',relative_path=f'sample_{index:03d}.jpg',
+            structured={'document_type':kind,'validation_status':'READY',
+                'data':{**data,'nama_lengkap':'ORANG FIKTIF'}}))
+    writer.close()
+    paths,count = export_run_excel(tmp_path,expected_records=len(cases))
+    actual = {}
+    for path in paths.values():
+        rows,sheet = read_rows(path)
+        headings = rows[0]
+        assert list(headings.values()).count('No Identitas') == 1
+        assert 'NIK' not in headings.values() and 'No. SIM' not in headings.values()
+        identity_column = next(column for column,label in headings.items() if label=='No Identitas')
+        source_column = next(column for column,label in headings.items() if label=='Nama File')
+        for row in rows[1:]:
+            actual[row[source_column]] = row.get(identity_column)
+    assert count == len(cases)
+    assert actual == {f'sample_{index:03d}.jpg': expected for index,(_,_,expected) in enumerate(cases)}
+    # JSON continues to expose both source fields for compatibility.
+    saved = json.loads(writer.results.finalize().read_text())
+    assert saved[0]['nik']=='0000000000000001' and saved[0]['no_sim']=='001234567890'
+    assert saved[1]['nik']=='0000000000000002' and saved[1]['no_sim']=='001234567891'
+    writer.failed.finalize()

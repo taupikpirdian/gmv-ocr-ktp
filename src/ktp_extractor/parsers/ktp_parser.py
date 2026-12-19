@@ -115,7 +115,7 @@ class KTPParser:
         foreign_type = foreign_identity_type(rows)
         if foreign_type and not other_type:
             result.document_type = foreign_type
-            if foreign_type == 'sim_au_nsw' and self.config.enabled_fields == DEFAULT_FIELDS:
+            if foreign_type in {'sim_au_nsw', 'sim_au_vic'} and self.config.enabled_fields == DEFAULT_FIELDS:
                 result.enabled_fields = (*DEFAULT_FIELDS[:1], 'no_sim', *DEFAULT_FIELDS[1:])
             candidates = extract_foreign_candidates(rows, foreign_type)
             warnings = []

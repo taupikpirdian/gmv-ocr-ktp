@@ -84,7 +84,7 @@ def test_passport_expiry_survives_json_and_excel_export(tmp_path):
     assert record['valid_until'] == '2023-08-29'
     paths, _ = export_run_excel(tmp_path)
     rows, _ = read_rows(paths['ready'])
-    assert rows[1]['AB'] == '2023-08-29'
+    assert rows[1]['AA'] == '2023-08-29'
 
 
 @pytest.mark.parametrize('printed,expected', [

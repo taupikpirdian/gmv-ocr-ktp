@@ -1,7 +1,7 @@
 """Supported document kinds and syntax checks for the shared NIK column."""
 import re
 
-DOCUMENT_LABELS = {'ktp': 'KTP', 'ktp_sg': 'LAINNYA', 'ktp_zh': 'LAINNYA', 'identity_hk': 'LAINNYA', 'sim': 'SIM', 'sim_au_nsw': 'SIM', 'e_kitap': 'e-KITAP', 'kitas': 'KITAS',
+DOCUMENT_LABELS = {'ktp': 'KTP', 'ktp_sg': 'LAINNYA', 'ktp_zh': 'LAINNYA', 'identity_hk': 'LAINNYA', 'sim': 'SIM', 'sim_au_nsw': 'SIM', 'sim_au_vic': 'SIM', 'e_kitap': 'e-KITAP', 'kitas': 'KITAS',
                    'paspor': 'PASPOR', 'npwp': 'NPWP', 'kartu_nama': 'KARTU NAMA'}
 SHARED_NIK_TYPES = frozenset({'e_kitap', 'kitas', 'paspor', 'npwp', 'ktp_sg', 'ktp_zh', 'identity_hk'})
 

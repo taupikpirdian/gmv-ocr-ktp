@@ -200,6 +200,10 @@ Tanggal paspor diparse oleh `passport_dates.py`; jangan memakai asumsi format ta
 - Crop/resize memerlukan transformasi box kembali ke koordinat gambar preprocessing sebelum menambahkan provenance.
 - Kegagalan recovery opsional harus mempertahankan hasil awal sesuai kontrak pipeline.
 
+### Paspor Indonesia dengan label sangat pudar
+
+Parser dapat memulihkan nama/nomor tanpa MRZ lengkap pada layout Indonesia yang mempunyai enam observasi cetak pendukung: tipe `P`, kode `IDN`, nomor satu huruf dan tujuh digit di kolom kanan, nama di kolom tengah, `INDONESIA` di bawah nama, lalu tanggal penuh pada kolom yang sama. Association dibatasi koordinat dan jarak. Format/spasi nomor yang teramati dipertahankan; catatan tangan, telepon, NIKIM dan nomor registrasi tidak dijadikan identitas. Kandidat berlabel yang berbeda tidak ditimpa atau dipasangkan dengan nama dari blok lain. Beberapa nomor tetap menjadi konflik. Tanggal menjadi bukti posisi untuk jalur recovery ini, bukan field wajib jika nama/nomor sudah terbaca melalui label. MRZ terpotong tetap disimpan sebagai observasi; karakter yang hilang tidak dilengkapi. Uji regresinya berada di `tests/test_passport_indonesian_layout.py`.
+
 ### Preprocessing
 
 Ubah hanya bila bukti menunjukkan teks tidak terbaca oleh OCR. Bandingkan satu perubahan per percobaan dengan config default. `resize` saat ini menggunakan thumbnail: nilai yang terlalu kecil dapat membuang detail teks. Grayscale, sharpen, contrast, atau perspective tidak selalu memperbaiki semua layout.
@@ -208,9 +212,10 @@ Simpan gambar sumber tetap utuh. Ukur dampak pada layout lain, jumlah OCR pass, 
 
 ## 7. Kebijakan validasi dan ekspor
 
-- **Kategori KTP khusus Indonesia**, sesuai koreksi terbaru pengguna. Kartu Singapura (`ktp_sg`), layout Mandarin (`ktp_zh`), dan Hong Kong (`identity_hk`) diekspor sebagai `LAINNYA`. Kode `ktp_sg`/`ktp_zh` tetap dipertahankan sebagai profil internal agar hasil teknis sebelumnya dapat direplay; kode itu bukan kategori ekspor KTP. Identitas asing tidak memperoleh prioritas pemilihan KTP Indonesia pada gambar berisi beberapa dokumen. Driver Licence NSW (`sim_au_nsw`) tetap diekspor sebagai `SIM`.
-- Driver Licence NSW memakai **Licence No.**, bukan Card Number. Nomor 8 digit hanya diterima pada profil NSW dengan judul dan negara bagian yang terbaca. Kartu Singapura memakai `Identity Card No.` alfanumerik dan menyambung nama Latin yang satu kolom; baris transliterasi/noise atau field Race/Sex tidak ikut digabung. Layout Mandarin memakai nama Latin di atas, konteks angka tanggal di tengah, dan ID alfanumerik di kanan bawah. Hong Kong memakai header `Hong Kong Permanent Identity Card`, nama Latin di bawah header, dan nomor kanan bawah berbentuk huruf + enam digit + karakter dalam kurung. Simpan karakter dalam kurung; jangan memakai deretan angka chip atau tanggal sebagai nomor identitas.
+- **Kategori KTP khusus Indonesia**, sesuai koreksi terbaru pengguna. Kartu Singapura (`ktp_sg`), layout Mandarin (`ktp_zh`), dan Hong Kong (`identity_hk`) diekspor sebagai `LAINNYA`. Kode `ktp_sg`/`ktp_zh` tetap dipertahankan sebagai profil internal agar hasil teknis sebelumnya dapat direplay; kode itu bukan kategori ekspor KTP. Identitas asing tidak memperoleh prioritas pemilihan KTP Indonesia pada gambar berisi beberapa dokumen. Driver Licence NSW (`sim_au_nsw`) dan Victoria (`sim_au_vic`) diekspor sebagai `SIM`.
+- Driver Licence NSW memakai **Licence No.**, bukan Card Number. Profil NSW dengan judul dan negara bagian yang terbaca menerima nomor 8 digit atau format alfanumerik empat digit diikuti dua huruf kapital, sesuai contoh pengguna. Kartu Singapura memakai `Identity Card No.` alfanumerik dan menyambung nama Latin yang satu kolom; baris transliterasi/noise atau field Race/Sex tidak ikut digabung. Layout Mandarin memakai nama Latin di atas, konteks angka tanggal di tengah, dan ID alfanumerik di kanan bawah. Hong Kong memakai header `Hong Kong Permanent Identity Card`, nama Latin di bawah header, dan nomor kanan bawah berbentuk huruf + enam digit + karakter dalam kurung. Simpan karakter dalam kurung; jangan memakai deretan angka chip atau tanggal sebagai nomor identitas.
 - Pengenalan identitas asing memeriksa bukti OCR/layout dan format, bukan keaslian, kewarganegaraan, atau checksum. Default WNI, seumur hidup KTP Indonesia, dan expiry SIM Indonesia tidak diterapkan pada profil asing. Nilai opsional yang tidak terbaca tetap kosong. Validasi NIK kategori KTP Indonesia tetap 16 digit; format alfanumerik hanya diterima pada profil sumber `LAINNYA` yang sesuai.
+- SIM Australia juga mencakup `Heavy Vehicle Driver Licence` NSW, termasuk judul yang bercampur noise watermark dan salah baca suffix `Australias`. Judul harus disertai header negara bagian yang dikenali. NSW memakai nomor 8 digit atau empat digit diikuti dua huruf kapital; Victoria memakai 9 digit, termasuk nol di depan. Nama Victoria dapat terdiri dari dua observasi berurutan di kolom yang sama di bawah header. Jangan mengambil alamat, Conditions, Licence Type/Class, Card Number atau angka tanggal pada foto sebagai nama/nomor. `Licence Expiry` dan `Expiry Date` didukung; tanggal kedaluwarsa yang sudah lewat tetap dipertahankan sebagai observasi.
 - Periksa `enabled_fields` sebelum menyimpulkan parser gagal: field yang tidak aktif tidak diisi ke hasil akhir.
 - Field prioritas yang hilang/invalid/ambigu tetap menahan hasil. Field opsional yang tidak jelas dapat dikosongkan sesuai kebijakan pengguna yang sudah diterapkan.
 - WNI, masa berlaku KTP seumur hidup, dan fallback masa berlaku SIM dua tahun kalender adalah kebijakan default yang tercatat, bukan bukti OCR. Jangan menerapkan default KTP/SIM pada paspor atau izin tinggal.
@@ -218,6 +223,7 @@ Simpan gambar sumber tetap utuh. Ukur dampak pada layout lain, jumlah OCR pass, 
 - Confidence rendah dapat menjadi informasi atau alasan review tergantung jenis field dan konfigurasi; baca validator sebelum mengubah threshold.
 - Mapper dapat menyembunyikan nilai invalid/ambigu meskipun `data` masih menyimpan observasi asli. Periksa `field_results`, `field_candidates`, `field_omissions`, dan issue suppression.
 - Bandingkan `validation_status` internal dengan `status` bisnis. Verifikasi output JSON/Excel bila perubahan menyentuh format, normalisasi, prioritas, atau mapper.
+- Excel menampilkan satu kolom **No Identitas**, menggantikan NIK dan No. SIM. Nilai diambil dari `no_sim` untuk kategori SIM (termasuk NSW/Victoria), dan dari `nik` untuk dokumen lainnya. SIM tanpa `no_sim` tidak boleh memakai NIK sebagai pengganti. Seluruh nomor tetap ditulis sebagai teks untuk menjaga huruf, separator dan nol di depan. JSON/technical result tetap mempunyai field `nik` dan `no_sim` terpisah. Perubahan ini berlaku pada workbook READY, REVIEW, FAILED, dan partial; jumlah kolom Excel menjadi 32 dan kolom Tipe terakhir berada di AF.
 
 ## 8. Uji regresi sebelum implementasi
 
@@ -235,6 +241,7 @@ Tes yang baik memeriksa nilai hasil, status validasi, konflik, provenance, dan c
 | KTP/spasial | `test_parser.py`, `test_identity_layouts.py`, `test_spatial_regressions.py`, `test_ktp_fragment_identity.py` |
 | Recovery KTP | `test_ktp_number_recovery.py` |
 | SIM | `test_sim_fragment_layouts.py`, `test_sim_regressions.py`, `test_sim_number_recovery.py`, `test_sim_name_recovery.py` |
+| SIM Australia | `test_driver_licence_nsw.py`, `test_driver_licence_victoria.py` |
 | Beberapa dokumen | `test_multiple_documents.py`, `test_multiple_ktp.py` |
 | Confidence/provenance | `test_value_confidence.py`, `test_confidence_scorer.py` |
 | Kebijakan/ekspor | `test_ktp_validator.py`, `test_optional_field_policy.py`, `test_json_export.py`, `test_excel_export.py` |

@@ -92,4 +92,4 @@ def test_card_without_number_is_saved_in_ready_json_and_excel(tmp_path):
     excel, _ = read_rows(paths['ready'])
     assert excel[1]['D'] == 'READY'
     assert 'H' not in excel[1]
-    assert excel[1]['J'] == 'BUDI CONTOH'
+    assert excel[1]['I'] == 'BUDI CONTOH'

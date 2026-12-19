@@ -278,6 +278,61 @@ def _combine(given, surname):
         value_sources=sorted(set(given.value_sources + surname.value_sources)))
 
 
+def _recover_indonesian_layout(rows, candidates):
+    """Use the observed P/IDN/number and name/nationality/birth layout.
+
+    This fallback never needs a complete MRZ and never supplies missing digits.
+    All six independent printed observations must occupy their own columns.
+    """
+    if candidates.get('nik') and candidates.get('nama_lengkap'):
+        return
+    fragments = [f for row in rows for f in row.fragments if f.box]
+    countries = [f for f in fragments if f.text == 'IDN']
+    if len(countries) != 1:
+        return
+    country = countries[0]
+
+    def same_band(left, right):
+        return min(left.box[3],right.box[3])-max(left.box[1],right.box[1]) >= .25*min(left.height,right.height)
+
+    types = [f for f in fragments if f.text == 'P' and same_band(f,country)
+             and 0 <= country.box[0]-f.box[2] <= 8*max(f.height,country.height)]
+    numbers = [f for f in fragments if re.fullmatch(r'[A-Z]\s*[0-9]{7}',f.text)
+               and same_band(f,country) and 0 <= f.box[0]-country.box[2] <= 8*max(f.height,country.height)]
+    existing = {re.sub(r'\s+', '', candidate.value).upper() for candidate in candidates.get('nik', [])}
+    if existing:
+        if len(existing) != 1:
+            return
+        numbers = [f for f in numbers if re.sub(r'\s+', '', f.text).upper() in existing]
+    records = []
+    for kind in types:
+        for name in fragments:
+            if (not _plausible(name.text,'full')
+                    or abs(name.box[0]-kind.box[0]) > 2*name.height
+                    or not -.25*min(kind.height,name.height) <= name.box[1]-kind.box[3] <= 3.5*max(kind.height,name.height)):
+                continue
+            for nationality in fragments:
+                if (nationality.text != 'INDONESIA'
+                        or abs(nationality.box[0]-name.box[0]) > 2*name.height
+                        or not 0 <= nationality.box[1]-name.box[3] <= 3*max(name.height,nationality.height)):
+                    continue
+                for birth in fragments:
+                    if (parse_passport_date(birth.text)
+                            and abs(birth.box[0]-nationality.box[0]) <= 2*birth.height
+                            and 0 <= birth.box[1]-nationality.box[3] <= 3*max(birth.height,nationality.height)):
+                        for number in numbers:
+                            sources = sorted({f.source for f in (kind,country,number,name,nationality,birth)})
+                            records.append((number,name,sources))
+    if not records:
+        return
+    if not candidates.get('nik'):
+        candidates['nik'] = [Candidate(number.text,sources,'spatial',value_sources=[number.source])
+                             for number,_,sources in records]
+    if not candidates.get('nama_lengkap'):
+        candidates['nama_lengkap'] = [Candidate(name.text,sources,'spatial',value_sources=[name.source])
+                                      for _,name,sources in records]
+
+
 def extract_passport_candidates(rows, fuzzy_threshold):
     candidates, warnings, _ = extract_candidates(rows, fuzzy_threshold)
     # KTP-oriented recovery and full-row matches cannot select passport IDs or
@@ -332,6 +387,7 @@ def extract_passport_candidates(rows, fuzzy_threshold):
         full_names.extend(names['given'])
     if full_names:
         candidates['nama_lengkap'] = full_names
+    _recover_indonesian_layout(rows, candidates)
     recover_unlabelled_passport(rows, candidates)
     corroborate_passport(rows, candidates)
     corroborate_printed_name(rows, candidates)

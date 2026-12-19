@@ -71,3 +71,32 @@ def test_two_explicit_licence_numbers_remain_in_review():
     assert result.data.no_sim is None
     assert set(result.field_candidates['no_sim']) == {'00001234', '00005678'}
     assert KTPValidator().validate(result).validation_status == 'NEEDS_REVIEW'
+
+
+def test_heavy_vehicle_title_and_country_watermark_noise_are_supported():
+    ocr = document()
+    ocr.lines[0].text = 'low S Heavy Vehicle Driver Licence po wa/ e'
+    ocr.lines[1].text = 'New South Wales, Australias'
+    extraction = parse(ocr)
+    assert extraction.data.no_sim == '00001234'
+    assert extraction.data.nama_lengkap == 'ORANG FIKTIF'
+    assert KTPValidator().validate(extraction).validation_status == 'READY'
+
+
+@pytest.mark.parametrize('default', [True, False])
+def test_nsw_observed_alphanumeric_licence_is_preserved_without_digit_repair(default):
+    extraction = parse(document('1234AB'), default=default)
+    assert extraction.data.no_sim == '1234AB'
+    result = KTPValidator().validate(extraction)
+    assert result.validation_status == 'READY'
+    row, issues = GMVOutputMapper().map(result.to_dict(), 'sample_001.jpg')
+    assert (row['document_type'],row['no_sim'],row['status']) == ('SIM','1234AB','READY')
+    assert not issues
+    assert KTPValidator().validate(ExtractionResult.from_dict(extraction.to_dict())).validation_status == 'READY'
+
+
+def test_nsw_alphanumeric_format_is_not_accepted_on_indonesian_sim():
+    ocr = OCRResult('mock','fictional','sample_001',success=True,lines=[
+        line('SURAT IZIN MENGEMUDI',50,50,500),line('Nama: ORANG FIKTIF',50,100,500),
+        line('No. SIM: 1234AB',50,150,500)])
+    assert KTPValidator().validate(parse(ocr)).validation_status == 'NEEDS_REVIEW'

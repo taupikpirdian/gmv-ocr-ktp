@@ -174,4 +174,4 @@ def test_policy_recorded_in_excel_and_export_summary(validation_extraction,refer
     with ZipFile(tmp_path/'ready_result.xlsx') as archive:
         sheet=ET.fromstring(archive.read('xl/worksheets/sheet1.xml'))
     ns={'s':'http://schemas.openxmlformats.org/spreadsheetml/2006/main'}
-    assert sheet.find(".//s:c[@r='AB2']/s:is/s:t",ns).text == 'SEUMUR HIDUP'
+    assert sheet.find(".//s:c[@r='AA2']/s:is/s:t",ns).text == 'SEUMUR HIDUP'

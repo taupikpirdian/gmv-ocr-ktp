@@ -4,12 +4,13 @@ import re
 from .field_extractor import Candidate
 from .passport_dates import parse_passport_date
 
-LICENCE_TITLE = re.compile(r'^DRIVER(?:[\x27’]S)?\s+LICEN[CS]E\b', re.I)
-NSW_HEADER = re.compile(r'^NEW\s+SOUTH\s+WALES\s*,?\s*AUSTRALIA\b', re.I)
+LICENCE_TITLE = re.compile(r'\b(?:HEAVY\s+VEHICLE\s+)?DRIVER(?:[\x27’]S)?\s+LICEN[CS]E\b', re.I)
+NSW_HEADER = re.compile(r'^NEW\s+SOUTH\s+WALES\s*,?\s*AUSTRALIAS?\b', re.I)
+VIC_HEADER = re.compile(r'^VICTORIA\s*,?\s*AUSTRALIA\b', re.I)
 SG_HEADER = re.compile(r'^REPUBLIC\s+OF\s+SINGAPORE\b', re.I)
 HK_HEADER = re.compile(r'\bHONG\s+KONG\s+(?:PERMANENT\s+)?IDENTITY\s+CARD\b', re.I)
 SG_NUMBER = r'IDENTITY\s+CARD\s+(?:NO\.?|NUMBER)'
-BOUNDARY = re.compile(r'^(?:CARD\s+NUMBER|LICEN[CS]E\s+(?:CLASS|NO\.?|NUMBER)|'
+BOUNDARY = re.compile(r'^(?:CARD\s+NUMBER|LICEN[CS]E\s+(?:CLASS|NO\.?|NUMBER|TYPE|EXPIRY)|CONDITIONS|'
     r'DATE\s+OF\s+BIRTH|COUNTRY\s+OF\s+BIRTH|EXPIRY\s+DATE|NAME|RACE|SEX|IDENTITY\s+CARD)\b', re.I)
 LATIN_NAME = re.compile(r"[A-Za-z]+(?:[ .,'’()-]+[A-Za-z]+)*")
 
@@ -42,8 +43,11 @@ def foreign_identity_type(rows):
         return 'ktp_sg'
     if any(HK_HEADER.search(text) for text in texts):
         return 'identity_hk'
-    if any(LICENCE_TITLE.match(text) for text in texts) and any(NSW_HEADER.match(text) for text in texts):
-        return 'sim_au_nsw'
+    if any(LICENCE_TITLE.search(text) for text in texts):
+        if any(NSW_HEADER.match(text) for text in texts):
+            return 'sim_au_nsw'
+        if any(VIC_HEADER.match(text) for text in texts):
+            return 'sim_au_vic'
     if _mandarin_layout(rows):
         return 'ktp_zh'
     return None
@@ -75,6 +79,30 @@ def _nearby_value(fragments, anchor):
     return None
 
 
+def _licence_names(fragments, header):
+    """Join adjacent name observations below the state header, before addresses."""
+    pending = sorted([f for f in fragments
+        if f.box and -.25 * min(header.height,f.height) <= f.box[1]-header.box[3] <= 2.5*max(header.height,f.height)
+        and LATIN_NAME.fullmatch(f.text) and not BOUNDARY.match(f.text)], key=lambda f:(f.box[1],f.box[0]))
+    names = []
+    while pending:
+        pieces = [pending.pop(0)]
+        while True:
+            previous = pieces[-1]
+            following = [f for f in pending
+                if f.box[1] > previous.box[1]
+                and -.25 * min(previous.height,f.height) <= f.box[1]-previous.box[3] <= 1.5*max(previous.height,f.height)
+                and abs(f.box[0]-previous.box[0]) <= max(previous.height,f.height)]
+            if not following:
+                break
+            selected = min(following,key=lambda f:f.box[1])
+            pieces.append(selected); pending.remove(selected)
+        sources = [f.source for f in pieces]
+        names.append(Candidate(' '.join(f.text for f in pieces),
+            sorted({header.source,*sources}), 'spatial', value_sources=sources))
+    return names
+
+
 def extract_foreign_candidates(rows, kind):
     if kind == 'identity_hk':
         from ktp_extractor.models.document_types import valid_identifier
@@ -104,9 +132,10 @@ def extract_foreign_candidates(rows, kind):
             candidates.setdefault('nama_lengkap', []).append(Candidate(name_row.text, sources, 'spatial', value_sources=name_sources))
         return candidates
     fragments = [fragment for row in rows for fragment in row.fragments]
-    labels = (('no_sim', r'LICEN[CS]E\s+(?:NO\.?|NUMBER)'),) if kind == 'sim_au_nsw' else (
+    licence = kind in {'sim_au_nsw','sim_au_vic'}
+    labels = (('no_sim', r'LICEN[CS]E\s+(?:NO\.?|NUMBER)'),) if licence else (
         ('nik', SG_NUMBER), ('nama_lengkap', r'NAME'))
-    labels += (('tanggal_lahir', r'DATE\s+OF\s+BIRTH'), ('berlaku_hingga', r'EXPIRY\s+DATE'))
+    labels += (('tanggal_lahir', r'DATE\s+OF\s+BIRTH'), ('berlaku_hingga', r'(?:EXPIRY\s+DATE|LICEN[CS]E\s+EXPIRY)'))
     candidates = {}
     for anchor in fragments:
         for field, label in labels:
@@ -141,13 +170,11 @@ def extract_foreign_candidates(rows, kind):
                     continue
                 value = parsed if field == 'berlaku_hingga' else '-'.join((parsed[8:10], parsed[5:7], parsed[:4]))
             candidates.setdefault(field, []).append(Candidate(value, sorted(set(sources)), 'exact', value_sources=value_sources))
-    if kind == 'sim_au_nsw':
-        headers = [f for f in fragments if f.box and NSW_HEADER.match(f.text)]
+    if licence:
+        pattern = NSW_HEADER if kind == 'sim_au_nsw' else VIC_HEADER
+        headers = [f for f in fragments if f.box and pattern.match(f.text)]
         if len(headers) == 1:
-            header = headers[0]
-            for fragment in fragments:
-                if (fragment.box and 0 <= fragment.box[1] - header.box[3] <= 2.5 * max(header.height, fragment.height)
-                        and not BOUNDARY.match(fragment.text) and LATIN_NAME.fullmatch(fragment.text)):
-                    candidates.setdefault('nama_lengkap', []).append(Candidate(fragment.text,
-                        sorted({header.source, fragment.source}), 'spatial', value_sources=[fragment.source]))
+            names = _licence_names(fragments, headers[0])
+            if names:
+                candidates['nama_lengkap'] = names
     return candidates
