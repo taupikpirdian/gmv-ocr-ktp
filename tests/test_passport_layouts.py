@@ -263,3 +263,18 @@ def test_label_word_split_between_two_adjacent_ocr_observations():
         line('Name: NAMA FIKTIF', 300, 250, 300),
     ])
     assert result.data.nik == 'A00000001'
+
+
+def test_sri_lankan_name_labels_with_ocr_misread_surname():
+    _, result = parse([
+        line('PASSPORT', 50, 40, 150),
+        line('Passport No: A00000001', 700, 100, 250),
+        line('foreign / Sumame', 300, 160, 200),
+        line('FAMILY FIKTIF', 300, 180, 250),
+        line('foreign / Other Names', 300, 220, 230),
+        line('GIVEN FIKTIF', 300, 240, 250),
+        line('foreign / National Status', 300, 280, 250),
+        line('FICTIONAL', 300, 300, 200),
+    ])
+    assert result.data.nama_lengkap == 'GIVEN FIKTIF FAMILY FIKTIF'
+    assert KTPValidator().validate(result).validation_status == 'READY'

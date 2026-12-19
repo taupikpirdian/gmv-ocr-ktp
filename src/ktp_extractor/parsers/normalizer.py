@@ -19,14 +19,17 @@ def normalize_nik(value: str) -> str:
     value = normalize_text(value)
     # Strip boundary noise and printed numeric separators only. Never replace
     # letters with digits, insert missing digits, or truncate an identifier.
-    numeric = value.strip(' :*|;,.')
+    numeric = value.strip(' :*|;,.#÷')
+    if re.fullmatch(r'[0-9]{2}\.[0-9]{2}\.[0-9]{2}/[0-9]{6}/[0-9]{4}', numeric):
+        return re.sub(r'[./]', '', numeric)
     return re.sub(r'[ .-]', '', numeric) if re.fullmatch(r'[0-9]+(?:[ .-]+[0-9]+)*', numeric) else value
 
 
-def valid_sim_number(value) -> bool:
+def valid_sim_number(value, document_type='sim') -> bool:
     """Conservative format check; retain observed digits and separators."""
     return (isinstance(value, str) and re.fullmatch(r'[0-9]+(?:[ -][0-9]+)*', value) is not None
-            and 10 <= len(re.sub(r'[ -]', '', value)) <= 16)
+            and (len(re.sub(r'[ -]', '', value)) == 8 if document_type == 'sim_au_nsw'
+                 else 10 <= len(re.sub(r'[ -]', '', value)) <= 16))
 
 
 def valid_occupation(value) -> bool:

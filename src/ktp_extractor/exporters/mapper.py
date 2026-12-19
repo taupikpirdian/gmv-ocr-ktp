@@ -132,7 +132,7 @@ class GMVOutputMapper:
                 suppressed.append({'field': internal, 'code': 'EXPORT_FIELD_SUPPRESSED'})
         if result['nik'] is not None and not valid_identifier(result['nik'], document_type):
             result['nik'] = None;suppressed.append({'field': 'nik', 'code': 'EXPORT_FIELD_SUPPRESSED'})
-        if result['no_sim'] is not None and not valid_sim_number(result['no_sim']):
+        if result['no_sim'] is not None and not valid_sim_number(result['no_sim'], document_type):
             result['no_sim'] = None;suppressed.append({'field': 'no_sim', 'code': 'EXPORT_FIELD_SUPPRESSED'})
         result['gender'] = {'LAKI-LAKI': 'MALE', 'PRIA': 'MALE', 'PEREMPUAN': 'FEMALE', 'WANITA': 'FEMALE'}.get((result['gender'] or '').upper())
         result['blood_type'] = (result['blood_type'] or '').upper() or None
@@ -214,7 +214,8 @@ def validate_record(record: dict) -> None:
     if record['phone_number'] is not None and not re.fullmatch(r'(?:08[0-9]{7,11}|\+?628[0-9]{7,11})', record['phone_number']):
         raise ValueError('INVALID_EXPORT_SCHEMA')
     document_type = next((kind for kind, label in DOCUMENT_LABELS.items() if label == record['document_type']), 'ktp')
-    if record['nik'] is not None and not valid_identifier(record['nik'], document_type):raise ValueError('INVALID_EXPORT_SCHEMA')
+    if record['nik'] is not None and not (valid_identifier(record['nik'], document_type) or
+            record['document_type'] == 'LAINNYA' and any(valid_identifier(record['nik'], kind) for kind in ('ktp_sg', 'ktp_zh', 'identity_hk'))):raise ValueError('INVALID_EXPORT_SCHEMA')
     for key in ('birthdate','valid_until','issued_at'):
         if record[key] is not None and (iso_date(record[key]) != record[key]):raise ValueError('INVALID_EXPORT_SCHEMA')
     if record['gender'] not in {None,'MALE','FEMALE'}:raise ValueError('INVALID_EXPORT_SCHEMA')

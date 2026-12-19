@@ -12,6 +12,7 @@ from ktp_extractor.config import ExtractionConfig
 from ktp_extractor.engines.base import BaseOCREngine, create_engine
 from ktp_extractor.models.extraction_result import ExtractionResult
 from ktp_extractor.parsers.ktp_parser import KTPParser
+from ktp_extractor.parsers.normalizer import valid_sim_number
 from ktp_extractor.processors.image_processor import load_image, preprocess
 from ktp_extractor.utils.logger import quiet_native, error_code
 from ktp_extractor.utils.offline import install_offline_guard
@@ -65,7 +66,7 @@ class ExtractionPipeline:
                 finally:
                     timing['ocr_ms'] += (perf_counter()-recovery_at)*1000
             if (result.document_type == 'sim' and 'no_sim' in result.enabled_fields
-                    and result.data.no_sim is None and not result.field_candidates.get('no_sim')
+                    and not valid_sim_number(result.data.no_sim) and not result.field_candidates.get('no_sim')
                     and result.status != 'failed'):
                 from ktp_extractor.processors.sim_number_recovery import recover_sim_number
                 recovery_at = perf_counter()
@@ -80,7 +81,9 @@ class ExtractionPipeline:
                 if recovered is not None:
                     candidate = self.parser.parse(recovered)
                     timing['parser_ms'] += candidate.timing['parser_ms']
-                    if candidate.status != 'failed' and candidate.data.no_sim is not None:
+                    if (candidate.status != 'failed' and candidate.document_type == 'sim'
+                            and valid_sim_number(candidate.data.no_sim)
+                            and (result.data.nama_lengkap is None or candidate.data.nama_lengkap == result.data.nama_lengkap)):
                         result = candidate
                         ocr = recovered
             if (result.document_type == 'sim' and 'nama_lengkap' in result.enabled_fields

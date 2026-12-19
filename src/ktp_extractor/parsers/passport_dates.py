@@ -25,7 +25,7 @@ def parse_passport_date(value):
             printed = re.fullmatch(r'([0-9]{1,2})[\s./-]+(.+?)[\s./-]+([0-9]{4})', value)
             if printed is None:
                 return None
-            parts = [part.strip().upper() for part in printed[2].split('/')]
+            parts = [part.strip().upper() for part in printed[2].split('/') if part.strip()]
             months = set()
             for part in parts:
                 if part in MONTHS:

@@ -16,7 +16,7 @@ LABELS = {
     "berlaku_hingga": ("Berlaku Hingga",),
 }
 PATTERNS = {
-    "nik": r"N\s*[I1]\s*K", "nama_lengkap": r"NAMA(?:\s+LENGKAP)?",
+    "nik": r"N\s*[I1]\s*K(?:\s*/\s*NIS)?", "nama_lengkap": r"(?:NAMA|NARNA|N\s+IMA)(?:\s+LENGKAP)?",
     "birth": r"TEMPAT\s*[/,]?\s*(?:TGL\.?|TANGGAL)\s*LAHIR",
     "jenis_kelamin": r"JENIS\s+KELAMIN", "golongan_darah": r"GOL\s*\.?\s*DARAH",
     "alamat": r"ALAMAT", "rt_rw": r"RT\s*/\s*RW",

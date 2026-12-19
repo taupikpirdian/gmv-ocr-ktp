@@ -14,6 +14,7 @@ from .issuance import extract_issuance
 from .sim_parser import extract_sim_candidates, is_sim_document
 from .card_selection import document_regions, identity_rank
 from .other_identity_parser import other_document_type, extract_other_candidates
+from .foreign_identity_parser import foreign_identity_type, extract_foreign_candidates
 from .business_card_parser import is_business_card, extract_business_card_candidates
 from ktp_extractor.models.document_types import DOCUMENT_LABELS, SHARED_NIK_TYPES, valid_identifier
 
@@ -111,7 +112,14 @@ class KTPParser:
         if fallback:
             result.add_warning("BOUNDING_BOX_UNAVAILABLE")
         other_type = other_document_type(rows)
-        if other_type:
+        foreign_type = foreign_identity_type(rows)
+        if foreign_type and not other_type:
+            result.document_type = foreign_type
+            if foreign_type == 'sim_au_nsw' and self.config.enabled_fields == DEFAULT_FIELDS:
+                result.enabled_fields = (*DEFAULT_FIELDS[:1], 'no_sim', *DEFAULT_FIELDS[1:])
+            candidates = extract_foreign_candidates(rows, foreign_type)
+            warnings = []
+        elif other_type:
             result.document_type = other_type
             candidates, warnings = extract_other_candidates(rows, other_type, self.config.fuzzy_threshold)
         elif is_business_card(rows):

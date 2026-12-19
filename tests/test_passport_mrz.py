@@ -90,3 +90,70 @@ def test_different_mrz_records_do_not_resolve_visual_number():
         line('HA672242<6YTO5802254M9601086<<<<<<<<<<<<<<08', 50, 650, 900)])
     assert result.data.nik is None
     assert KTPValidator().validate(result).validation_status == 'NEEDS_REVIEW'
+
+
+HEADER = 'P<UTOERIKSSON<<ANNA<MARIA<<<<<<<<<<<<<<<<<<<'
+
+
+def unlabelled(visual_name=('ERIKSSON', 'ANNA MARIA'), number='L898902C3', mrz=MRZ, header=HEADER):
+    observations = [line('PASSPORT', 50, 50, 150),
+                    line(number, 700, 100, 200, confidence=.96),
+                    *[line(text, 300, 180 + i * 40, 300, confidence=.97)
+                      for i, text in enumerate(visual_name)],
+                    line(header[:28], 50, 550, 580, confidence=.93),
+                    line(header[28:], 640, 550, 300, confidence=.92),
+                    line(mrz, 50, 600, 900, confidence=.94)]
+    ocr = OCRResult('mock', 'fictional', 'specimen', success=True, lines=observations)
+    return ocr, KTPParser().parse(ocr)
+
+
+def test_missing_visual_labels_require_identical_printed_name_and_number():
+    ocr, result = unlabelled()
+    assert result.data.nik == 'L898902C3'
+    assert result.data.nama_lengkap == 'ANNA MARIA ERIKSSON'
+    assert KTPValidator().validate(result).validation_status == 'READY'
+    assert result.field_confidence['nama_lengkap'] == .92
+    assert {'ERIKSSON', 'ANNA MARIA'}.issubset(
+        {ocr.lines[i].text for i in result.field_sources['nama_lengkap']})
+
+
+def test_missing_number_label_with_unreadable_mrz_digit_retains_exact_visual_value():
+    _, result = unlabelled(mrz=MRZ[:9] + 'O' + MRZ[10:], header=HEADER.replace('P<', 'PB', 1))
+    assert result.data.nik == 'L898902C3'
+
+
+@pytest.mark.parametrize('visual_name,number', [
+    (('UNRELATED PERSON',), 'L898902C3'),
+    ((), 'L898902C3'),
+    (('ERIKSSON', 'ANNA MARIA'), 'L8989O2C3'),
+    (('ERIKSSON', 'ANNA MARIA'), 'UNREADABLE'),
+])
+def test_mrz_does_not_supply_missing_or_different_printed_identity(visual_name, number):
+    _, result = unlabelled(visual_name, number)
+    assert KTPValidator().validate(result).validation_status == 'NEEDS_REVIEW'
+
+
+@pytest.mark.parametrize('mrz,header', [(MRZ[:-1], HEADER), (MRZ, HEADER.replace('UTO', 'ABC'))])
+def test_unlabelled_identity_requires_complete_consistent_mrz_pair(mrz, header):
+    _, result = unlabelled(mrz=mrz, header=header)
+    assert result.data.nik is None
+    assert result.data.nama_lengkap is None
+
+
+@pytest.mark.parametrize('header,printed,expected', [
+    (HEADER.replace('UTO', 'UT', 1), ('ERIKSSON, ANNA MARIA',), 'ERIKSSON, ANNA MARIA'),
+    (HEADER.replace('MARIA', 'MAR1A'), ('ERIKSSON', 'ANNA MARIA'), 'ANNA MARIA ERIKSSON'),
+])
+def test_checked_mrz_number_corroborates_observed_name_with_damaged_mrz_header(header,printed,expected):
+    ocr, _ = unlabelled(printed, header=header)
+    ocr.lines[1].text = 'Passport No: L898902C3'
+    result = KTPParser().parse(ocr)
+    assert result.data.nama_lengkap == expected
+    assert KTPValidator().validate(result).validation_status == 'READY'
+
+
+def test_damaged_header_name_does_not_use_unchecked_mrz_number():
+    ocr, _ = unlabelled(('ERIKSSON', 'ANNA MARIA'), header=HEADER.replace('MARIA', 'MAR1A'),
+                        mrz=MRZ[:9] + '0' + MRZ[10:])
+    ocr.lines[1].text = 'Passport No: L898902C3'
+    assert KTPParser().parse(ocr).data.nama_lengkap is None

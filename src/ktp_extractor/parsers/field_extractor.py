@@ -107,7 +107,7 @@ def extract_candidates(rows: list[TextRow], threshold: float) -> tuple[dict[str,
             candidates.setdefault(field, []).append(Candidate(value, row.sources(0, len(row.text)), "exact"))
         for position, match in enumerate(matches[index]):
             end = matches[index][position+1].start if position+1 < len(matches[index]) else len(row.text)
-            if match.field in {'kewarganegaraan', 'berlaku_hingga', 'jenis_kelamin',
+            if match.field in {'nik', 'kewarganegaraan', 'berlaku_hingga', 'jenis_kelamin',
                                'golongan_darah', 'pekerjaan', 'agama', 'status_perkawinan'}:
                 end = candidate_end(row, match.end, end)
             value = row.text[match.end:end].strip(" :|;")

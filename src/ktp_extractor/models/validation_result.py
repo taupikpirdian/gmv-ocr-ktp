@@ -12,7 +12,7 @@ OPTIONAL_OUTPUT_FIELDS = ('rw','alamat','rt','tanggal_penerbitan','jenis_kelamin
 ISSUE_MESSAGES = {
     "INVALID_NIK_LENGTH": "NIK length does not meet the 16-digit format.",
     "INVALID_NIK_CHARACTERS": "NIK must be a string containing ASCII digits only.",
-    "INVALID_SIM_FORMAT": "SIM number must contain 10 to 16 ASCII digits, with optional spaces or hyphens.",
+    "INVALID_SIM_FORMAT": "SIM number must match the supported document format using ASCII digits and optional separators.",
     "INVALID_OCCUPATION_FORMAT": "Occupation must contain letters without any numeric characters.",
     "AMBIGUOUS_NIK": "NIK contains uncertain characters or conflicting candidates.",
     "INVALID_NAME_FORMAT": "Name must contain readable letters.",

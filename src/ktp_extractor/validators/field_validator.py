@@ -114,7 +114,7 @@ class FieldValidator:
             issue("CONTROL_CHARACTERS", "invalid")
         # Identifier values are checked exactly as supplied, including ASCII-only digits.
         if name == "no_sim":
-            if not valid_sim_number(value):
+            if not valid_sim_number(value, self.document_type):
                 issue("INVALID_SIM_FORMAT", "invalid")
             return FieldValidationResult(status, issues=issues), value
         if name == "nik":

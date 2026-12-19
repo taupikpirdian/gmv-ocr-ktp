@@ -7,8 +7,10 @@ NUMBER_LABEL = re.compile(r'^(?:NO|VO|O)\.?\s*S[I1/](?:M|P)?\s*[:;]?\s*$', re.I)
 
 
 def supplement_sim_number(rows, candidates):
-    if candidates.get('no_sim'):
+    previous = candidates.get('no_sim', [])
+    if any(valid_sim_number(item.value) for item in previous):
         return
+    observed = []
     fragments = [fragment for row in rows for fragment in row.fragments if fragment.box]
     labels = [fragment for fragment in fragments if NUMBER_LABEL.fullmatch(fragment.text)]
     for label in labels:
@@ -20,5 +22,8 @@ def supplement_sim_number(rows, candidates):
             gap = value.box[0] - label.box[2]
             if (0 <= gap <= 4 * label.height
                     and overlap >= .25 * min(label.height, value.height)):
-                candidates.setdefault('no_sim', []).append(Candidate(text,
-                    sorted({label.source, value.source}), 'spatial', value_sources=[value.source]))
+                observed.append(Candidate(text,
+                    sorted({label.source, value.source} | {source for item in previous for source in item.sources}),
+                    'spatial', value_sources=[value.source]))
+    if observed:
+        candidates['no_sim'] = observed

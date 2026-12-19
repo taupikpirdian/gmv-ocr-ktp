@@ -7,7 +7,7 @@ from ktp_extractor.models.document_types import valid_identifier
 from .field_extractor import Candidate, extract_candidates
 from .other_identity_parser import NUMBER_LABELS, _NUMBER_WORD, PASSPORT_WORD
 from .passport_dates import parse_passport_date
-from .passport_mrz import corroborate_passport
+from .passport_mrz import corroborate_passport, recover_unlabelled_passport, corroborate_printed_name
 
 
 _NUMBER_CORE = ('(?:' + NUMBER_LABELS['paspor'] + r'|DOCUMENT\s*(?:NUMBER|NO\.?)|'
@@ -20,12 +20,12 @@ _EXPIRY_CORE = r'(?:DATE\s+OF\s+(?:EXPIRY|EXPIRATION)|(?:EXPIRY|EXPIRATION)\s+DA
 _EXPIRY = re.compile(r'^' + _EXPIRY_CORE + rf'(?:\s*/\s*{_EXPIRY_CORE})*\b\s*[:;]?\s*(.*)$', re.I)
 _GENERIC_NUMBER = re.compile(r'^' + _NUMBER_WORD + r'\s*[:;]?\s*(.*)$', re.I)
 _FULL_NAME = re.compile(r'^(?:NAMA(?:\s+LENGKAP)?(?:\s*/\s*(?:FULL\s+)?NAME)?|FULL\s+NAME)\b\s*[:;]?\s*(.*)$', re.I)
-_GIVEN_NAME = re.compile(r'^(?:GIVEN\s+NAMES?|FIRST\s+NAMES?|FORENAMES?|NAME)\b\s*[:;]?\s*(.*)$', re.I)
-_SURNAME = re.compile(r'^(?:SURNAME|FAMILY\s+NAME|LAST\s+NAME)\b\s*[:;]?\s*(.*)$', re.I)
+_GIVEN_NAME = re.compile(r'^(?:GIVEN\s+N[AO]MES?|OTHER\s+NAMES?|FIRST\s+NAMES?|FORENAMES?|NAME)\b\s*[:;]?\s*(.*)$', re.I)
+_SURNAME = re.compile(r'^(?:SURNAME|SUMAME|FAMILY\s+NAME|LAST\s+NAME)\b\s*[:;]?\s*(.*)$', re.I)
 _FIELDS = (('nik', _NUMBER), ('berlaku_hingga', _EXPIRY), ('full', _FULL_NAME),
            ('surname', _SURNAME), ('given', _GIVEN_NAME))
 _LABEL_TRANSLATION = re.compile(
-    r'^(?:[\s/.,;()0-9°º-]|NOMS?\b|NOME\b|PR[ÉE]NOMS?\b|NAAM\b|VOORNAMEN\b|'
+    r'^(?:\([A-Z0-9]+\)|[\s/.,;()0-9°º-]|NOMS?\b|NOME\b|PR[ÉE]NOMS?\b|NAAM\b|VOORNAMEN\b|'
     r'SURNAME\b|GIVEN\s+NAMES?\b|NAME\b|FULL\s+NAME\b|'
     r'PASSPORT\s+NO\.?|PASSEPORT\s+N(?:O\.?|[°º.])?|NO\.?\s+DU\s+DOCUMENT\b|'
     r'DATE\s+D[\x27’]EXPIRATION\b|DATE\s+OF\s+(?:EXPIRY|EXPIRATION)\b)*$', re.I)
@@ -43,7 +43,7 @@ def _label_ascii(text):
 
 
 def _field(text):
-    text = re.sub(r'^[#*|:;\s]+', '', text)
+    text = re.sub(r'^[#*&|:;\s]+', '', text)
     merged = _MERGED_NUMBER.match(text)
     if merged:
         value = merged[1].strip()
@@ -68,6 +68,10 @@ def _field(text):
             match = pattern.match(label_text)
             if match:
                 value = match[1].strip()
+                if name in {'full', 'given', 'surname'} and '/' in value and not value.startswith('/'):
+                    # An OCR-damaged first translation must not hide a complete
+                    # English label after the explicit language separator.
+                    continue
                 translated_tail = value.startswith(('/', '.', '(')) or (
                     name == 'nik' and not any(char.isdigit() for char in value))
                 truncated_number_label = (name == 'nik' and value.startswith(('/', '.'))
@@ -93,8 +97,16 @@ def _plausible(text, field):
         return parse_passport_date(text) is not None or re.fullmatch(r'[0-9]{1,2}.+[0-9]{4}', text.strip()) is not None
     if field == 'nik':
         return any(char in '0123456789' for char in text)
+    text = _printed_name(text)
     return (any(char.isalpha() for char in text) and all(char.isalpha() or char.isspace()
             or unicodedata.category(char).startswith('M') or char in ".,'’()-" for char in text))
+
+
+def _printed_name(text):
+    prefix, separator, latin = text.rpartition('/')
+    if separator and len(prefix.strip()) <= 4 and re.fullmatch(r"[A-Za-z .,'’()-]+", latin.strip()):
+        return latin.strip()
+    return text
 
 
 def _value_boundary(text, field):
@@ -154,7 +166,7 @@ def _adjacent_value(rows, row_index, fragment_index, field, anchor=None):
     # its reconstructed row sort above the label.
     for following_row in rows:
         for start, fragment in enumerate(following_row.fragments):
-            if fragment.source == anchor.source or fragment.box is None or fragment.height > 3 * anchor.height:
+            if fragment.source == anchor.source or fragment.box is None or fragment.height > 4 * anchor.height:
                 continue
             gap = fragment.box[1] - anchor.box[3]
             if not -.25 * anchor.height <= gap <= 2.5 * max(anchor.height, fragment.height):
@@ -188,13 +200,20 @@ def _number_anchor(fragment, field):
 
 def _joined_label(row, index):
     first = row.fragments[index]
-    if first.text.strip().lower() not in {'pass', 'passp', 'passpor', 'passport', 'no. pass', 'no pass'}:
+    split_name = re.fullmatch(r'NAMA\s+L[A-Z]*', first.text, re.I)
+    if not split_name and first.text.strip().lower() not in {'pass', 'passp', 'passpor', 'passport', 'no. pass', 'no pass'}:
         return None
     if first.box is None or index + 1 >= len(row.fragments):
         return None
     second = row.fragments[index + 1]
     if second.box is None or second.box[0] - first.box[2] > 4 * max(first.height, second.height):
         return None
+    if split_name:
+        found = _field(second.text)
+        if found != ('full', ''):
+            return None
+        box = (first.box[0], min(first.box[1], second.box[1]), second.box[2], max(first.box[3], second.box[3]))
+        return found, replace(first, text=first.text + ' ' + second.text, box=box), [first.source, second.source]
     for text in (first.text + ' ' + second.text, first.text + second.text):
         found = _field(text)
         if found and not found[1]:
@@ -274,14 +293,17 @@ def extract_passport_candidates(rows, fuzzy_threshold):
                 continue
             found = _field(fragment.text)
             label_sources = [fragment.source]
-            if found is None:
-                joined = _joined_label(row, fragment_index)
-                if joined:
-                    found, fragment, label_sources = joined
-                    consumed_values.update(label_sources[1:])
+            joined = _joined_label(row, fragment_index)
+            if joined:
+                found, fragment, label_sources = joined
+                consumed_values.update(label_sources[1:])
             if found is None:
                 continue
             field, value = found
+            if value and (value.startswith('/') or field == 'nik' and not valid_identifier(value, 'paspor')):
+                adjacent = _adjacent_value(rows, row_index, fragment_index, field, _number_anchor(fragment, field))
+                if adjacent and (field != 'nik' or valid_identifier(adjacent[0], 'paspor')):
+                    value = ''
             sources = label_sources
             value_sources = sources[:]
             if not value:
@@ -291,6 +313,8 @@ def extract_passport_candidates(rows, fuzzy_threshold):
                 value, value_sources = adjacent
                 sources = sorted(set(sources + value_sources))
                 consumed_values.update(value_sources)
+            if field in names:
+                value = _printed_name(value)
             if field in names and not (any(char.isalpha() for char in value) and all(
                     char.isalpha() or char.isspace() or unicodedata.category(char).startswith('M')
                     or char in ".,'’()-" for char in value)):
@@ -308,6 +332,8 @@ def extract_passport_candidates(rows, fuzzy_threshold):
         full_names.extend(names['given'])
     if full_names:
         candidates['nama_lengkap'] = full_names
+    recover_unlabelled_passport(rows, candidates)
     corroborate_passport(rows, candidates)
+    corroborate_printed_name(rows, candidates)
     return candidates, [(code, field) for code, field in warnings
                         if field not in {'nik', 'nama_lengkap', 'berlaku_hingga'}]

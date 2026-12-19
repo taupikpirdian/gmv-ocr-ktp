@@ -92,3 +92,83 @@ def test_missing_number_under_normal_expiry_box_gets_a_bounded_retry(tmp_path):
     assert result.validation_status=='READY'
     assert result.extraction.data.no_sim=='001234567890'
     assert result.extraction.field_confidence['no_sim']==.96
+
+
+@pytest.mark.parametrize('invalid', [False, True])
+def test_damaged_merged_observation_recovers_missing_or_invalid_number(tmp_path, invalid):
+    path=tmp_path/'fictional.png'; Image.new('RGB',(600,500),'white').save(path)
+    primary=OCRResult('mock','none','sample_001',success=True,lines=[
+        observation('SURAT IZIN MENGEMUDI',(50,20,500,45)),
+        observation('Nama: BUDI FIKTIF',(100,80,400,100)),
+        observation('No. SIM',(100,200,180,220)),
+        observation('Berke 90: 001234567890',(100,200,400,255)),
+    ])
+    if invalid:
+        primary.lines.append(observation('VSS70470',(200,198,400,230)))
+    class Engine:
+        calls=0
+        def initialize(self):pass
+        def infer(self,array,image_id):
+            self.calls+=1
+            if self.calls==1:return deepcopy(primary)
+            return OCRResult('mock','none',image_id,success=True,lines=[
+                observation('001234567890',(10,10,450,55),.95)])
+    engine=Engine(); result=ExtractionPipeline(engine=engine).extract_validated(path)
+    assert engine.calls==2
+    assert result.validation_status=='READY'
+    assert result.extraction.data.no_sim=='001234567890'
+    assert result.extraction.data.nama_lengkap=='BUDI FIKTIF'
+    assert result.extraction.field_confidence['no_sim']==.95
+
+
+@pytest.mark.parametrize('retry', ['labelled', 'bare', 'conflict', 'failed'])
+def test_missing_label_inside_merged_personal_block_requires_new_observed_label(tmp_path,retry):
+    path=tmp_path/'fictional.png'; Image.new('RGB',(600,500),'white').save(path)
+    primary=OCRResult('mock','none','sample_001',success=True,lines=[
+        observation('SURAT IZIN MENGEMUDI',(50,20,500,45)),
+        observation('Nama: BUDI FIKTIF',(100,80,400,100)),
+        observation('Pekerjaan: SWASTA',(100,160,400,180)),
+        observation('unreadable: 999999999999',(100,178,400,235)),
+    ])
+    class Engine:
+        calls=0
+        def initialize(self):pass
+        def infer(self,array,image_id):
+            self.calls+=1
+            if self.calls==1:return deepcopy(primary)
+            assert array.shape[0] < 200 and array.shape[1] < 1200
+            if retry=='failed':raise RuntimeError('optional retry failed')
+            observations=[observation('001234567890',(300,60,650,105),.96)]
+            if retry!='bare':observations.append(observation('No. SIM',(10,60,240,105),.6))
+            if retry=='conflict':observations.append(observation('001234567891',(300,65,650,110),.96))
+            return OCRResult('mock','none',image_id,success=True,lines=observations)
+    engine=Engine(); result=ExtractionPipeline(engine=engine).extract_validated(path)
+    assert engine.calls==2
+    assert result.extraction.data.nama_lengkap=='BUDI FIKTIF'
+    assert result.validation_status==('READY' if retry=='labelled' else 'NEEDS_REVIEW')
+    if retry=='labelled':
+        assert result.extraction.data.no_sim=='001234567890'
+        assert result.extraction.field_confidence['no_sim']==.96
+        assert max(result.extraction.field_sources['no_sim']) >= len(primary.lines)
+
+
+@pytest.mark.parametrize('conflict', [False, True])
+def test_readable_or_conflicting_numbers_are_not_replaced_by_retry(tmp_path,conflict):
+    path=tmp_path/'fictional.png'; Image.new('RGB',(600,500),'white').save(path)
+    primary=OCRResult('mock','none','sample_001',success=True,lines=[
+        observation('SURAT IZIN MENGEMUDI',(50,20,500,45)),
+        observation('Nama: BUDI FIKTIF',(100,80,400,100)),
+        observation('No. SIM: 001234567890',(100,200,400,220)),
+        observation('Berke 90: 999999999999',(100,200,400,255)),
+    ])
+    if conflict:primary.lines.append(observation('No. SIM: 001234567891',(100,260,400,280)))
+    class Engine:
+        calls=0
+        def initialize(self):pass
+        def infer(self,array,image_id):
+            self.calls+=1
+            assert self.calls==1
+            return deepcopy(primary)
+    engine=Engine(); result=ExtractionPipeline(engine=engine).extract_validated(path)
+    assert engine.calls==1
+    assert result.validation_status==('NEEDS_REVIEW' if conflict else 'READY')

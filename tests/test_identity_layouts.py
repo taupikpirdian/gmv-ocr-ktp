@@ -102,3 +102,22 @@ def test_unlabelled_name_uses_other_supported_ktp_fields_as_context():
     result=KTPValidator().validate(KTPParser().parse(OCRResult.from_dict(payload)))
     assert result.validation_status=='READY'
     assert result.extraction.data.nama_lengkap=='BUDI FIKTIF'
+
+
+def test_narna_label_with_damaged_province_keeps_separate_name_value():
+    from test_passport_layouts import line
+    ocr = OCRResult('mock', 'fictional', 'sample_001', success=True, lines=[
+        line('INSI UNI FICTION', 290, 20, 200),
+        line('KOTA FIKTIF', 260, 50, 200),
+        line('NIK', 20, 80, 60), line(': 0000000101900001', 150, 80, 330),
+        line('Narna', 20, 120, 60, confidence=.3),
+        line(': ORANG FIKTIF', 180, 120, 240, confidence=.97),
+        line('Jenis kelamin: LAKI-LAKI', 20, 170, 350),
+        line('Alamat: JL FIKTIF', 20, 210, 400),
+        line('Agama: ISLAM', 20, 250, 300),
+        line('Kewarganegaraan: WNI', 20, 290, 350),
+    ])
+    extraction = KTPParser().parse(ocr)
+    assert extraction.data.nama_lengkap == 'ORANG FIKTIF'
+    assert extraction.field_confidence['nama_lengkap'] == .97
+    assert KTPValidator().validate(extraction).validation_status == 'READY'

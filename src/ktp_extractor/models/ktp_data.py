@@ -42,6 +42,6 @@ def document_priority_fields(fields: tuple[str, ...], document_type: str) -> tup
     """Apply each document's required identity fields."""
     if document_type == 'kartu_nama':
         return tuple(dict.fromkeys(('nama_lengkap', *(name for name in fields if name not in {'nik', 'no_sim'}))))
-    if document_type == 'sim':
+    if document_type in {'sim', 'sim_au_nsw'}:
         return tuple(dict.fromkeys(('no_sim', *(name for name in fields if name != 'nik'))))
     return fields
