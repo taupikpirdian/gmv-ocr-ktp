@@ -395,6 +395,8 @@
               "LOW_OCR_CONFIDENCE",
               "MULTIPLE_FIELD_CANDIDATES",
               "MULTIPLE_KTP_SELECTED",
+              "MULTIPLE_DOCUMENTS_SELECTED",
+              "NIK_REOBSERVED",
               "OCR_ERROR",
               "PARSER_ERROR",
               "UNSUPPORTED_DOCUMENT"

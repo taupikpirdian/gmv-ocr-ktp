@@ -159,6 +159,8 @@ def extract_sim_candidates(rows: list[TextRow]) -> dict[str, list[Candidate]]:
                 candidates.setdefault("tanggal_penerbitan", []).append(Candidate(iss_match[2].strip(), sources, "regex"))
 
         i += 1
+    from .sim_fragments import supplement_sim_number
+    supplement_sim_number(rows, candidates)
     return candidates
 
 

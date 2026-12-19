@@ -5,7 +5,7 @@ from .field_extractor import Candidate, extract_candidates
 from .spatial_parser import can_continue
 
 
-PASSPORT_WORD = r'(?:PASPOR|PASSPOR|PASSPORT)'
+PASSPORT_WORD = r'(?:PASPOR|PASSPOR|PASPORT|PASSPORT)'
 TITLES = {
     'e_kitap': re.compile(r'^(?:E[ -]?)?KITAP\b|^KARTU\s+IZIN\s+TINGGAL\s+TETAP\b|^PERMANENT\s+STAY\s+PERMIT\b', re.I),
     'kitas': re.compile(r'^(?:E[ -]?)?KITAS\b|^(?:KARTU\s+)?IZIN\s+TINGGAL\s+TERBATAS\b|^(?:LIMITED|TEMPORARY)\s+STAY\s+PERMIT\b', re.I),
@@ -28,14 +28,21 @@ def other_document_type(rows):
     # A tax number printed on an invoice does not turn it into an NPWP card.
     if any(NON_IDENTITY_TITLE.match(row.text.strip()) for row in rows[:5]):
         return None
-    kinds = {kind for kind, pattern in TITLES.items()
-             if any(pattern.search(row.text.strip()) and
-                    (kind == 'npwp' or not re.match(NUMBER_LABELS[kind], row.text.strip(), re.I))
-                    for row in rows[:8])}
+    kinds = set()
+    for kind, pattern in TITLES.items():
+        texts = [row.text.strip() for row in rows[:8]]
+        if kind == 'paspor':
+            texts.extend(fragment.text for row in rows[:8] for fragment in row.fragments)
+        if any(pattern.search(text) and
+               (kind == 'npwp' or not re.match(NUMBER_LABELS[kind], text, re.I)) for text in texts):
+            kinds.add(kind)
     return next(iter(kinds)) if len(kinds) == 1 else None
 
 
 def extract_other_candidates(rows, kind, fuzzy_threshold):
+    if kind == 'paspor':
+        from .passport_parser import extract_passport_candidates
+        return extract_passport_candidates(rows, fuzzy_threshold)
     candidates, warnings, _ = extract_candidates(rows, fuzzy_threshold)
     # NIK recovery is KTP-specific; only explicit document-number labels qualify.
     candidates.pop('nik', None)
@@ -80,6 +87,11 @@ def extract_other_candidates(rows, kind, fuzzy_threshold):
                 explicit_names.append(candidate)
     if explicit_names:
         candidates['nama_lengkap'] = explicit_names
+    if kind == 'npwp' and not candidates.get('nama_lengkap'):
+        from .npwp_parser import unlabelled_npwp_names
+        explicit_names = unlabelled_npwp_names(rows, candidates.get('nik', []))
+        if explicit_names:
+            candidates['nama_lengkap'] = explicit_names
     warnings = [(code, field) for code, field in warnings
                 if field != 'nik' and not (field == 'nama_lengkap' and explicit_names)]
     return candidates, warnings

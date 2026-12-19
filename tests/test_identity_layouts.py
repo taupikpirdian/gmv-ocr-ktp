@@ -8,13 +8,24 @@ from ktp_extractor.parsers.ktp_parser import KTPParser
 from ktp_extractor.validators.ktp_validator import KTPValidator
 
 
-@pytest.mark.parametrize('label', ['NIR','NIX','VIK','NI','IK'])
+@pytest.mark.parametrize('label', ['NIR','NIX','VIK','NI','IK','MIK'])
 def test_ktp_damaged_nik_label_in_identity_header(label):
     payload=json.loads(Path('tests/fixtures/complete_ktp.json').read_text())
     next(row for row in payload['lines'] if row['text'].startswith('NIK'))['text']=label+' : 0000000000000000'
     result=KTPValidator().validate(KTPParser().parse(OCRResult.from_dict(payload)))
     assert result.validation_status=='READY'
     assert result.extraction.data.nik=='0000000000000000'
+
+
+def test_ktp_mik_label_with_joined_provinsi_dki_header():
+    payload=json.loads(Path('tests/fixtures/complete_ktp.json').read_text())
+    next(row for row in payload['lines'] if row['text'].startswith('PROVINSI'))['text']='PROVINSIDKI JAKARTA'
+    next(row for row in payload['lines'] if row['text'].startswith('KOTA'))['text']='JAKARTA UTARA'
+    next(row for row in payload['lines'] if row['text'].startswith('NIK'))['text']='MIK : 0000000000000000'
+    result=KTPValidator().validate(KTPParser().parse(OCRResult.from_dict(payload)))
+    assert result.validation_status=='READY'
+    assert result.extraction.data.nik=='0000000000000000'
+    assert result.extraction.data.provinsi=='DKI JAKARTA'
 
 
 @pytest.mark.parametrize('label', ['Namo','Nare','N uma','ma'])

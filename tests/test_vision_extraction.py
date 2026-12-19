@@ -103,3 +103,33 @@ def test_native_business_card_without_number(tmp_path):
     assert row['document_type'] == 'KARTU NAMA'
     assert row['status'] == 'READY'
     assert row['nik'] is None
+
+
+@pytest.mark.integration
+def test_native_mixed_documents_prefer_ktp(tmp_path):
+    if os.environ.get('RUN_OCR_INTEGRATION') != '1':
+        pytest.skip('explicit native integration opt-in')
+    from PIL import Image, ImageDraw, ImageFont
+    from ktp_extractor.models.ktp_data import ALL_FIELDS
+
+    image = Image.new('RGB', (1800, 650), 'white')
+    draw = ImageDraw.Draw(image)
+    font = ImageFont.truetype('/System/Library/Fonts/Helvetica.ttc', 30)
+    documents = [
+        (40, ('PROVINSI JAWA BARAT', 'KOTA BANDUNG', 'NIK: 0000000000000000',
+              'Nama: NAMA KTP FIKTIF', 'Tempat/Tgl Lahir: BANDUNG, 01-01-1995',
+              'Jenis Kelamin: LAKI-LAKI', 'Alamat: JL. KTP FIKTIF')),
+        (970, ('SURAT IZIN MENGEMUDI', 'Nama: NAMA SIM FIKTIF',
+               'No. SIM: 001234567890', 'Alamat: JL. SIM FIKTIF')),
+    ]
+    for x, texts in documents:
+        for index, text in enumerate(texts):
+            draw.text((x, 40 + index * 70), text, fill='black', font=font)
+    path = tmp_path / 'synthetic_mixed_cards.png'
+    image.save(path)
+    result = ExtractionPipeline(ExtractionConfig(enabled_fields=ALL_FIELDS)).extract_validated(path)
+    assert result.extraction.document_type == 'ktp'
+    assert result.extraction.data.nik == '0000000000000000'
+    assert result.extraction.data.nama_lengkap == 'NAMA KTP FIKTIF'
+    assert result.extraction.data.no_sim is None
+    assert result.validation_status == 'READY'

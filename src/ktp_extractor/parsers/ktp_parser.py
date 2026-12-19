@@ -8,13 +8,14 @@ from ktp_extractor.models.ocr_result import OCRResult
 from ktp_extractor.models.ktp_data import DEFAULT_FIELDS, document_priority_fields
 from .field_extractor import Candidate, extract_candidates
 from .normalizer import normalize_nik, normalize_simple, split_birth, DATE_PATTERN
+from .passport_dates import parse_passport_date
 from .spatial_parser import reconstruct, TextRow
 from .issuance import extract_issuance
 from .sim_parser import extract_sim_candidates, is_sim_document
-from .card_selection import ktp_regions, identity_rank
+from .card_selection import document_regions, identity_rank
 from .other_identity_parser import other_document_type, extract_other_candidates
 from .business_card_parser import is_business_card, extract_business_card_candidates
-from ktp_extractor.models.document_types import SHARED_NIK_TYPES, valid_identifier
+from ktp_extractor.models.document_types import DOCUMENT_LABELS, SHARED_NIK_TYPES, valid_identifier
 
 NON_KTP = re.compile(r"^(?:INVOICE|FAKTUR|PASPOR|PASSPORT|KARTU KELUARGA|SURAT KETERANGAN|REKENING)(?:\s|$)", re.I)
 NON_KTP_STRONG = re.compile(r"\b(?:KARTU KELUARGA)\b", re.I)
@@ -61,7 +62,7 @@ class KTPParser:
                                   language=ocr.language, enabled_fields=self.config.enabled_fields,
                                   ocr_status="success" if ocr.success else "failed")
         try:
-            regions = ktp_regions(ocr.lines) if ocr.success else []
+            regions = document_regions(ocr.lines) if ocr.success else []
             if len(regions) > 1:
                 candidates = []
                 for region in regions:
@@ -71,11 +72,15 @@ class KTPParser:
                                                   for i, line in enumerate(ocr.lines)])
                     candidate = self.parse(isolated)
                     candidates.append(candidate)
-                if all(candidate.document_type == 'ktp' and candidate.status != 'failed'
-                       for candidate in candidates):
-                    result = max(candidates, key=lambda candidate:
-                                 identity_rank(candidate, self.config.priority_fields))
-                    result.add_warning('MULTIPLE_KTP_SELECTED')
+                eligible = [candidate for candidate in candidates
+                            if candidate.document_type in DOCUMENT_LABELS and candidate.status != 'failed']
+                if eligible:
+                    result = max(eligible, key=lambda candidate:
+                                 (candidate.document_type == 'ktp',
+                                  *identity_rank(candidate, self.config.priority_fields)))
+                    marker = ('MULTIPLE_KTP_SELECTED' if all(candidate.document_type == 'ktp'
+                              for candidate in candidates) else 'MULTIPLE_DOCUMENTS_SELECTED')
+                    result.add_warning(marker)
                 else:
                     self._parse(ocr, result)
             else:
@@ -128,6 +133,9 @@ class KTPParser:
             candidates, warnings, fields = extract_candidates(body, self.config.fuzzy_threshold)
             candidates.update(issuance)
             result.document_type = classify(rows, fields, candidates)
+            if result.document_type == 'ktp':
+                from .ktp_identity import recover_fragment_identity
+                recover_fragment_identity(body, candidates)
         if result.document_type == "non_ktp":
             result.status = "unsupported_document"
             result.missing_fields = list(self.config.enabled_fields)
@@ -158,6 +166,14 @@ class KTPParser:
                             result.field_candidates.setdefault(key, []).append(candidate.value)
                     else:
                         expanded.setdefault(key, []).append((parsed_date, candidate))
+                elif key == 'berlaku_hingga' and result.document_type == 'paspor':
+                    expiry = parse_passport_date(candidate.value)
+                    if expiry is None:
+                        if key in result.enabled_fields:
+                            result.add_warning('INVALID_DATE_FORMAT', key)
+                            result.field_candidates.setdefault(key, []).append(candidate.value)
+                    else:
+                        expanded.setdefault(key, []).append((expiry, candidate))
                 elif key == "rt_rw":
                     parts = candidate.value.split("/")
                     if len(parts) == 2:

@@ -16,7 +16,7 @@ def observation(text,box,confidence=1.):
     (['001234567890'],'READY'), (['O01234567890'],'NEEDS_REVIEW'),
     (['001234567890','001234567891'],'NEEDS_REVIEW'), (None,'NEEDS_REVIEW'),
 ])
-@pytest.mark.parametrize('expiry_label',['Berlaku','Beriaku'])
+@pytest.mark.parametrize('expiry_label',['Berlaku','Beriaku','Nerlaku'])
 def test_sim_merged_number_and_expiry_get_one_bounded_recovery(tmp_path,recovered,expected_status,expiry_label):
     path=tmp_path/'fictional.png';Image.new('RGB',(600,500),'white').save(path)
     primary=OCRResult('mock','none','sample_001',success=True,lines=[
@@ -67,3 +67,28 @@ def test_sim_without_merged_observation_does_not_trigger_second_ocr(tmp_path,num
     engine=Engine();result=ExtractionPipeline(engine=engine).extract_validated(path)
     assert result.validation_status==expected
     assert engine.calls==1
+
+
+def test_missing_number_under_normal_expiry_box_gets_a_bounded_retry(tmp_path):
+    path=tmp_path/'fictional.png';Image.new('RGB',(600,500),'white').save(path)
+    primary=OCRResult('mock','none','sample_001',success=True,lines=[
+        observation('SURAT IZIN MENGEMUDI',(50,20,500,45)),
+        observation('Nama: BUDI FIKTIF',(100,80,400,100)),
+        observation('No. SIM',(100,200,180,220)),
+        observation('Berlaku s/d: 30-12-2030',(100,216,300,232)),
+    ])
+    class Engine:
+        def __init__(self):self.calls=[]
+        def initialize(self):pass
+        def infer(self,array,image_id):
+            self.calls.append(array.shape)
+            if len(self.calls)==1:return deepcopy(primary)
+            # The crop extends beyond the expiry text, so no trailing ID digit is cut off.
+            assert array.shape[1] >= 600
+            return OCRResult('mock','none',image_id,success=True,
+                lines=[observation('001234567890',(5,10,450,55),.96)])
+    engine=Engine();result=ExtractionPipeline(engine=engine).extract_validated(path)
+    assert len(engine.calls)==2
+    assert result.validation_status=='READY'
+    assert result.extraction.data.no_sim=='001234567890'
+    assert result.extraction.field_confidence['no_sim']==.96

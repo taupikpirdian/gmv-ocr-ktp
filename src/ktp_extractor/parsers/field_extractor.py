@@ -6,7 +6,7 @@ from .field_labels import detect_labels, LabelMatch
 from .normalizer import normalize_label, normalize_nik
 from .spatial_parser import TextRow, can_continue
 
-HEADER = re.compile(r"^(PROVINSI|KOTA|KABUPATEN)\s*:?\s+(.+)$", re.I)
+HEADER = re.compile(r"^(PROVINSI(?=\s|:|DKI\b)|KOTA(?=\s|:)|KABUPATEN(?=\s|:))\s*:?\s*(.+)$", re.I)
 FOOTER = re.compile(r"^(?:TANDA TANGAN|DITERBITKAN|DICETAK|[0-9]{1,2}[-/.][0-9]{1,2}[-/.][0-9]{4})", re.I)
 
 

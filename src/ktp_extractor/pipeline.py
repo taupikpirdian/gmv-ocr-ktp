@@ -1,4 +1,4 @@
-"""Single-image extraction with a bounded recovery for merged SIM number rows."""
+"""Single-image extraction with bounded SIM/KTP identity recovery."""
 from pathlib import Path
 from datetime import date
 from typing import TYPE_CHECKING
@@ -53,6 +53,17 @@ class ExtractionPipeline:
             ocr.processing_time_ms = timing["ocr_ms"]
             result = self.parser.parse(ocr)
             timing["parser_ms"] = result.timing["parser_ms"]
+            if result.document_type == 'ktp' and result.status != 'failed':
+                from ktp_extractor.processors.ktp_number_recovery import recheck_ktp_number
+                recovery_at = perf_counter()
+                try:
+                    with quiet_native():
+                        recheck_ktp_number(array, ocr, result, self.engine)
+                except Exception:
+                    # Optional OCR failure preserves the observed first pass.
+                    pass
+                finally:
+                    timing['ocr_ms'] += (perf_counter()-recovery_at)*1000
             if (result.document_type == 'sim' and 'no_sim' in result.enabled_fields
                     and result.data.no_sim is None and not result.field_candidates.get('no_sim')
                     and result.status != 'failed'):
@@ -70,6 +81,26 @@ class ExtractionPipeline:
                     candidate = self.parser.parse(recovered)
                     timing['parser_ms'] += candidate.timing['parser_ms']
                     if candidate.status != 'failed' and candidate.data.no_sim is not None:
+                        result = candidate
+                        ocr = recovered
+            if (result.document_type == 'sim' and 'nama_lengkap' in result.enabled_fields
+                    and result.data.nama_lengkap is None and not result.field_candidates.get('nama_lengkap')
+                    and result.data.no_sim is not None and result.status != 'failed'):
+                from ktp_extractor.processors.sim_name_recovery import recover_sim_name
+                recovery_at = perf_counter()
+                try:
+                    with quiet_native():
+                        recovered = recover_sim_name(array, ocr, self.engine, result.field_sources.get('no_sim', []))
+                except Exception:
+                    recovered = None
+                finally:
+                    timing['ocr_ms'] += (perf_counter()-recovery_at)*1000
+                if recovered is not None:
+                    candidate = self.parser.parse(recovered)
+                    timing['parser_ms'] += candidate.timing['parser_ms']
+                    if (candidate.status != 'failed' and candidate.document_type == 'sim'
+                            and candidate.data.nama_lengkap is not None
+                            and candidate.data.no_sim == result.data.no_sim):
                         result = candidate
         except Exception as exc:
             result.processing_error_code = error_code(exc)
