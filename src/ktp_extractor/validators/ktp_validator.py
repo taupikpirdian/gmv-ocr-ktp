@@ -13,6 +13,7 @@ from .quality_assessor import QualityAssessor
 from .review_classifier import ReviewClassifier, FAILURE_CODES
 from .validation_rules import ValidationRules
 from ktp_extractor.parsers.normalizer import DATE_PATTERN
+from ktp_extractor.models.document_types import DOCUMENT_LABELS
 
 
 class KTPValidator(BaseValidator):
@@ -58,11 +59,12 @@ class KTPValidator(BaseValidator):
         if not source.enabled_fields or len(set(source.enabled_fields)) != len(source.enabled_fields) or any(k not in ALL_FIELDS for k in source.enabled_fields):
             raise ValueError("invalid_enabled_fields")
         priority_fields = document_priority_fields(self.rules.priority_fields, source.document_type)
-        field_validator = self.field_validator
+        field_validator = (self.field_validator if source.document_type == 'ktp' else
+                           FieldValidator(self.rules, self.reference_date, source.document_type))
         if priority_fields != self.rules.priority_fields:
             effective_rules = replace(self.rules, priority_fields=priority_fields,
                 optional_fields=tuple(f for f in ALL_FIELDS if f not in priority_fields))
-            field_validator = FieldValidator(effective_rules, self.reference_date)
+            field_validator = FieldValidator(effective_rules, self.reference_date, source.document_type)
         for name in source.enabled_fields:
             value = getattr(source.data, name)
             codes = {w.code for w in source.warnings if w.field == name}
@@ -151,7 +153,7 @@ class KTPValidator(BaseValidator):
 
     def _apply_optional_output_policy(self, result: ValidationResult) -> None:
         source=result.extraction
-        if source.document_type not in {'ktp','sim'} or source.ocr_status != 'success' or source.status == 'failed':
+        if source.document_type not in DOCUMENT_LABELS or source.ocr_status != 'success' or source.status == 'failed':
             return
         for name in OPTIONAL_OUTPUT_FIELDS:
             field=result.field_results.get(name)

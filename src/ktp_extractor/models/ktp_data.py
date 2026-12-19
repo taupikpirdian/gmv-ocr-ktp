@@ -39,7 +39,9 @@ DEFAULT_FIELDS = tuple(name for name in ALL_FIELDS if name not in
 
 
 def document_priority_fields(fields: tuple[str, ...], document_type: str) -> tuple[str, ...]:
-    """SIM uses its own identifier in place of the KTP's NIK."""
+    """Apply each document's required identity fields."""
+    if document_type == 'kartu_nama':
+        return tuple(dict.fromkeys(('nama_lengkap', *(name for name in fields if name not in {'nik', 'no_sim'}))))
     if document_type == 'sim':
         return tuple(dict.fromkeys(('no_sim', *(name for name in fields if name != 'nik'))))
     return fields

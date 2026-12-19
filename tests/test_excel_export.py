@@ -101,7 +101,7 @@ def test_all_dispositions_phone_reason_and_text_cells(tmp_path):
     assert rows[1]['J'].startswith('HYPERLINK') and rows[1]['P'] == '001'
     assert rows[6]['C'] == '+628111111111'
     assert all(row['E'] for row in rows[1:])
-    assert sheet.find(f'{{{XML_NS}}}autoFilter').attrib['ref'] == 'A1:AF2'
+    assert sheet.find(f'{{{XML_NS}}}autoFilter').attrib['ref'] == 'A1:AG2'
     assert all(stat.S_IMODE(path.stat().st_mode) == 0o600 for path in paths.values())
     assert not list(tmp_path.glob('*.tmp'))
     with pytest.raises(FileExistsError):

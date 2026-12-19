@@ -42,6 +42,12 @@
     "document_type": {
       "enum": [
         "ktp",
+        "sim",
+        "e_kitap",
+        "kitas",
+        "kartu_nama",
+        "paspor",
+        "npwp",
         "non_ktp",
         "unknown"
       ]
@@ -388,6 +394,7 @@
               "INVALID_NIK_FORMAT",
               "LOW_OCR_CONFIDENCE",
               "MULTIPLE_FIELD_CANDIDATES",
+              "MULTIPLE_KTP_SELECTED",
               "OCR_ERROR",
               "PARSER_ERROR",
               "UNSUPPORTED_DOCUMENT"

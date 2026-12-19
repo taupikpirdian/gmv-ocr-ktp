@@ -83,7 +83,7 @@ def test_exact_schema_mapping_and_no_mutation():
         tanggal_penerbitan='02-10-2015')
     source=payload(**values);original=copy.deepcopy(source)
     mapped,issues=GMVOutputMapper().map(source,'KTP fiktif é_日本.jpeg')
-    assert tuple(mapped)==OUTPUT_FIELDS and len(mapped)==28
+    assert tuple(mapped)==OUTPUT_FIELDS and len(mapped)==29
     assert mapped['document_type']=='KTP'
     assert mapped['source_file']=='KTP fiktif é_日本.jpeg'
     assert mapped['nik']=='0000000000000000' and mapped['rt']=='008' and mapped['rw']=='016'
@@ -257,7 +257,8 @@ def test_explicit_fields_are_null_in_export(tmp_path):
     # Mapper only sees serialized enabled fields; disabled fields never inferred.
     source=payload(nama_lengkap='NAMA FIKTIF')
     row,_=GMVOutputMapper().map(source,'a.jpg')
-    assert all(row[k] is None for k in OUTPUT_FIELDS if k not in {'source_file','document_type','status','name'})
+    assert row['type'] == 'INDIVIDUAL'
+    assert all(row[k] is None for k in OUTPUT_FIELDS if k not in {'source_file','document_type','status','name','type'})
 
 
 def test_no_expiry_or_birth_date_used_as_issue():

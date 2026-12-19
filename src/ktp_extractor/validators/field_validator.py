@@ -6,6 +6,7 @@ from ktp_extractor.models.validation_result import FieldValidationResult, Valida
 from ktp_extractor.parsers.field_labels import COMPILED
 from ktp_extractor.parsers.normalizer import valid_sim_number, valid_occupation
 from .validation_rules import ValidationRules
+from ktp_extractor.models.document_types import SHARED_NIK_TYPES, valid_identifier
 
 TEXT_FIELDS = frozenset({"nama_lengkap", "tempat_lahir", "alamat", "kelurahan_desa", "kecamatan",
                          "kabupaten_kota", "provinsi", "pekerjaan", "tempat_penerbitan"})
@@ -28,9 +29,10 @@ def label_contamination(value: str, address: bool = False) -> bool:
 
 
 class FieldValidator:
-    def __init__(self, rules: ValidationRules, reference_date: date):
+    def __init__(self, rules: ValidationRules, reference_date: date, document_type: str = 'ktp'):
         self.rules = rules
         self.reference_date = reference_date
+        self.document_type = document_type
 
     def review_for(self, name: str, status: str) -> bool:
         if name in self.rules.priority_fields:
@@ -57,7 +59,7 @@ class FieldValidator:
         if len(distinct) > 1 or ambiguous:
             code = ("AMBIGUOUS_NIK" if name == "nik" else "AMBIGUOUS_DATE" if name in {"tanggal_lahir", "tanggal_penerbitan"}
                     else "MULTIPLE_FIELD_CANDIDATES")
-            if name == "nik" and isinstance(value, str):
+            if name == "nik" and self.document_type not in SHARED_NIK_TYPES and isinstance(value, str):
                 if len(value) != 16:
                     issue("INVALID_NIK_LENGTH", "invalid")
                 if not re.fullmatch(r"[0-9]+", value):
@@ -116,6 +118,10 @@ class FieldValidator:
                 issue("INVALID_SIM_FORMAT", "invalid")
             return FieldValidationResult(status, issues=issues), value
         if name == "nik":
+            if self.document_type in SHARED_NIK_TYPES:
+                if not valid_identifier(value, self.document_type):
+                    issue('INVALID_NIK_FORMAT', 'invalid')
+                return FieldValidationResult(status, issues=issues), value
             if len(value) != 16:
                 issue("INVALID_NIK_LENGTH", "invalid")
             if not re.fullmatch(r"[0-9]+", value):

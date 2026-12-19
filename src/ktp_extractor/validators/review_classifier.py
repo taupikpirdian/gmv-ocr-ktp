@@ -1,6 +1,7 @@
 """Deterministic automated disposition, never human verification."""
 from ktp_extractor.models.extraction_result import ExtractionResult
 from ktp_extractor.models.validation_result import ValidationIssue
+from ktp_extractor.models.document_types import DOCUMENT_LABELS
 
 FAILURE_CODES = frozenset({"IMAGE_READ_ERROR", "OCR_ERROR", "EMPTY_OCR_RESULT", "PARSER_ERROR", "VALIDATION_ERROR"})
 
@@ -13,7 +14,7 @@ class ReviewClassifier:
             return "FAILED", sorted(set(reasons) | (codes & FAILURE_CODES) or {"OCR_ERROR"})
         if extraction.document_type == "non_ktp" or extraction.status == "unsupported_document" or "UNSUPPORTED_DOCUMENT" in codes:
             return "UNSUPPORTED", ["UNSUPPORTED_DOCUMENT"]
-        if extraction.document_type not in {"ktp", "sim"}:
+        if extraction.document_type not in DOCUMENT_LABELS:
             reasons = sorted(set(reasons) | {"DOCUMENT_TYPE_UNKNOWN"})
         if extraction.ocr_status != "success":
             reasons = sorted(set(reasons) | {"UNKNOWN_OCR_STATUS"})

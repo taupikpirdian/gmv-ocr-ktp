@@ -1,16 +1,28 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "GMV KTP business output 1.2",
+  "title": "GMV KTP business output 1.3",
   "type": "array",
   "items": {
     "type": "object",
     "additionalProperties": false,
+    "allOf": [
+      {
+        "if": {"properties": {"document_type": {"enum": ["e-KITAP", "KITAS", "PASPOR"]}}},
+        "then": {"properties": {"nik": {"minLength": 4, "maxLength": 40, "pattern": "^(?=.*[0-9])[A-Za-z0-9][A-Za-z0-9 ./-]*[A-Za-z0-9]$"}}},
+        "else": {
+          "if": {"properties": {"document_type": {"const": "NPWP"}}},
+          "then": {"properties": {"nik": {"minLength": 4, "maxLength": 40, "pattern": "^[0-9][0-9 .-]*[0-9]$"}}},
+          "else": {"properties": {"nik": {"pattern": "^[0-9]{16}$"}}}
+        }
+      }
+    ],
     "required": [
       "source_file",
       "phone_number",
       "document_type",
       "status",
       "nik",
+      "no_sim",
       "name",
       "birthplace",
       "birthdate",
@@ -32,7 +44,8 @@
       "valid_until",
       "is_lifetime",
       "issued_in",
-      "issued_at"
+      "issued_at",
+      "type"
     ],
     "properties": {
       "source_file": {
@@ -44,7 +57,7 @@
         "pattern": "^(08[0-9]{7,11}|\\+?628[0-9]{7,11})$"
       },
       "document_type": {
-        "enum": ["KTP", "SIM", null]
+        "enum": ["KTP", "SIM", "e-KITAP", "KITAS", "PASPOR", "NPWP", "KARTU NAMA", null]
       },
       "status": {
         "enum": ["READY", "NEEDS_REVIEW", null]
@@ -54,8 +67,11 @@
           "string",
           "null"
         ],
-        "minLength": 1,
-        "pattern": "^[0-9]{16}$"
+        "minLength": 1
+      },
+      "no_sim": {
+        "type": ["string", "null"],
+        "minLength": 1
       },
       "name": {
         "type": [
@@ -211,6 +227,9 @@
         ],
         "minLength": 1,
         "format": "date"
+      },
+      "type": {
+        "enum": ["BUSINESS", "INDIVIDUAL"]
       }
     }
   }

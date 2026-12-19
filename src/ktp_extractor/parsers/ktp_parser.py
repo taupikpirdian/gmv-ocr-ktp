@@ -1,5 +1,6 @@
 """Deterministic parser accepts OCRResult independently of Apple/PyObjC."""
 import re
+from dataclasses import replace
 from time import perf_counter
 from ktp_extractor.config import ExtractionConfig
 from ktp_extractor.models.extraction_result import ExtractionResult, anonymous_id
@@ -10,6 +11,10 @@ from .normalizer import normalize_nik, normalize_simple, split_birth, DATE_PATTE
 from .spatial_parser import reconstruct, TextRow
 from .issuance import extract_issuance
 from .sim_parser import extract_sim_candidates, is_sim_document
+from .card_selection import ktp_regions, identity_rank
+from .other_identity_parser import other_document_type, extract_other_candidates
+from .business_card_parser import is_business_card, extract_business_card_candidates
+from ktp_extractor.models.document_types import SHARED_NIK_TYPES, valid_identifier
 
 NON_KTP = re.compile(r"^(?:INVOICE|FAKTUR|PASPOR|PASSPORT|KARTU KELUARGA|SURAT KETERANGAN|REKENING)(?:\s|$)", re.I)
 NON_KTP_STRONG = re.compile(r"\b(?:KARTU KELUARGA)\b", re.I)
@@ -56,7 +61,25 @@ class KTPParser:
                                   language=ocr.language, enabled_fields=self.config.enabled_fields,
                                   ocr_status="success" if ocr.success else "failed")
         try:
-            self._parse(ocr, result)
+            regions = ktp_regions(ocr.lines) if ocr.success else []
+            if len(regions) > 1:
+                candidates = []
+                for region in regions:
+                    # Blank discarded observations to preserve original source
+                    # indices without mutating the shared OCRResult.
+                    isolated = replace(ocr, lines=[line if i in region else replace(line, text='')
+                                                  for i, line in enumerate(ocr.lines)])
+                    candidate = self.parse(isolated)
+                    candidates.append(candidate)
+                if all(candidate.document_type == 'ktp' and candidate.status != 'failed'
+                       for candidate in candidates):
+                    result = max(candidates, key=lambda candidate:
+                                 identity_rank(candidate, self.config.priority_fields))
+                    result.add_warning('MULTIPLE_KTP_SELECTED')
+                else:
+                    self._parse(ocr, result)
+            else:
+                self._parse(ocr, result)
         except Exception:
             # No values, exception messages or tracebacks leave the parser boundary.
             result = ExtractionResult(anonymous_id(ocr.image_id), engine=ocr.engine,
@@ -82,7 +105,14 @@ class KTPParser:
             return
         if fallback:
             result.add_warning("BOUNDING_BOX_UNAVAILABLE")
-        if is_sim_document(rows):
+        other_type = other_document_type(rows)
+        if other_type:
+            result.document_type = other_type
+            candidates, warnings = extract_other_candidates(rows, other_type, self.config.fuzzy_threshold)
+        elif is_business_card(rows):
+            result.document_type = 'kartu_nama'
+            candidates, warnings = extract_business_card_candidates(rows)
+        elif is_sim_document(rows):
             result.document_type = "sim"
             if self.config.enabled_fields == DEFAULT_FIELDS:
                 result.enabled_fields = (*DEFAULT_FIELDS[:1], 'no_sim', *DEFAULT_FIELDS[1:])
@@ -134,7 +164,9 @@ class KTPParser:
                         for name, value in zip(("rt", "rw"), parts):
                             expanded.setdefault(name, []).append((value.strip(), candidate))
                 else:
-                    value = normalize_nik(candidate.value) if key in {"nik", "no_sim"} else normalize_simple(key, candidate.value)
+                    shared_number = key == 'nik' and result.document_type in SHARED_NIK_TYPES
+                    value = candidate.value.strip() if shared_number else (normalize_nik(candidate.value)
+                        if key in {"nik", "no_sim"} else normalize_simple(key, candidate.value))
                     expanded.setdefault(key, []).append((value, candidate))
         for name in result.enabled_fields:
             values = expanded.get(name, [])
@@ -159,9 +191,9 @@ class KTPParser:
                 result.field_matching_quality[name] = {
                     "strategies": sorted({candidate.strategy for _, candidate in values}),
                     "label_similarity": min(similarities) if similarities else None}
-                if name == "nik" and not re.fullmatch(r"[0-9]{16}", value):
+                if name == "nik" and not valid_identifier(value, result.document_type):
                     result.add_warning("INVALID_NIK_FORMAT", name)
-                    if re.search(r"[^0-9\s]", value):
+                    if result.document_type not in SHARED_NIK_TYPES and re.search(r"[^0-9\s]", value):
                         result.add_warning("AMBIGUOUS_NIK", name)
             if getattr(result.data, name) is None:
                 result.missing_fields.append(name)

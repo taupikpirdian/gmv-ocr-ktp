@@ -28,12 +28,13 @@ COLUMNS = (
     ('nationality_code', 'Kode Negara'), ('valid_until', 'Berlaku Hingga'),
     ('is_lifetime', 'Seumur Hidup'), ('issued_in', 'Tempat Penerbitan'),
     ('issued_at', 'Tanggal Penerbitan'), ('document_id', 'ID Dokumen'),
+    ('type', 'Tipe'),
 )
 STATUS_DESCRIPTIONS = {
     'READY': 'Berhasil diekstrak; lolos pemeriksaan otomatis.',
     'NEEDS_REVIEW': 'Hasil scan perlu diperiksa kembali.',
     'FAILED': 'Scan gagal.',
-    'UNSUPPORTED': 'Dokumen tidak didukung sebagai KTP/SIM.',
+    'UNSUPPORTED': 'Jenis dokumen belum didukung.',
     'CANCELLED': 'Pemrosesan dibatalkan; file belum selesai diproses.',
 }
 ERROR_DESCRIPTIONS = {

@@ -5,6 +5,8 @@ import re
 import unicodedata
 from ktp_extractor.parsers.normalizer import DATE_PATTERN, valid_sim_number, valid_occupation
 from ktp_extractor.models.validation_result import OPTIONAL_OUTPUT_FIELDS
+from ktp_extractor.models.document_types import DOCUMENT_LABELS, SHARED_NIK_TYPES, valid_identifier
+from ktp_extractor.models.ktp_data import document_priority_fields
 
 FIELD_MAPPING = {
     'nik': 'nik', 'no_sim': 'no_sim', 'nama_lengkap': 'name', 'tempat_lahir': 'birthplace', 'tanggal_lahir': 'birthdate',
@@ -16,7 +18,7 @@ FIELD_MAPPING = {
 }
 OUTPUT_FIELDS = ('source_file', 'phone_number', 'document_type', 'status', 'nik', 'no_sim', 'name', 'birthplace', 'birthdate', 'gender', 'blood_type',
     'address', 'rt', 'rw', 'village', 'district', 'city', 'province', 'religion', 'marital_status',
-    'occupation', 'citizenship', 'citizenship_source', 'nationality_code', 'valid_until', 'is_lifetime', 'issued_in', 'issued_at')
+    'occupation', 'citizenship', 'citizenship_source', 'nationality_code', 'valid_until', 'is_lifetime', 'issued_in', 'issued_at', 'type')
 # Conservative local aliases; unsupported country spellings/codes remain null.
 COUNTRIES = {'INDONESIA': 'ID', 'MALAYSIA': 'MY', 'SINGAPURA': 'SG', 'SINGAPORE': 'SG',
     'JEPANG': 'JP', 'JAPAN': 'JP', 'AUSTRALIA': 'AU', 'AMERIKA SERIKAT': 'US',
@@ -70,7 +72,8 @@ class GMVOutputMapper:
         result = dict.fromkeys(OUTPUT_FIELDS)
         result['source_file'] = Path(source_file).name
         result['phone_number'] = phone_from_filename(source_file)
-        result['document_type'] = {'ktp': 'KTP', 'sim': 'SIM'}.get(str(payload.get('document_type', '')).lower())
+        document_type = str(payload.get('document_type', '')).lower()
+        result['document_type'] = DOCUMENT_LABELS.get(document_type)
         data = payload.get('data', {})
         metadata = payload.get('field_results', {})
         warnings = payload.get('warnings', [])
@@ -83,6 +86,8 @@ class GMVOutputMapper:
         sim_default=iso_date(expiry_fallback.get('value')) if result['document_type'] == 'SIM' and expiry_fallback.get('source') == 'USER_DEFAULT' else None
         suppressed = [];eligible = set()
         for internal, output in FIELD_MAPPING.items():
+            if document_type == 'kartu_nama' and internal in {'nik', 'no_sim'}:
+                continue
             if internal in omissions:
                 continue
             if internal == 'berlaku_hingga' and lifetime_defaulted:
@@ -108,7 +113,14 @@ class GMVOutputMapper:
                     suppressed.append({'field': internal, 'code': 'EXPORT_FIELD_SUPPRESSED'})
                 continue
             eligible.add(internal)
-            result[output] = clean_string(value)
+            if internal == 'nik' and document_type in SHARED_NIK_TYPES:
+                # Validate original evidence; cleanup must never repair an ID.
+                if value is not None and not valid_identifier(value, document_type):
+                    suppressed.append({'field': 'nik', 'code': 'EXPORT_FIELD_SUPPRESSED'})
+                    continue
+                result[output] = value
+            else:
+                result[output] = clean_string(value)
         for internal, output in (('tanggal_lahir', 'birthdate'), ('tanggal_penerbitan', 'issued_at')):
             if internal in omissions:
                 continue
@@ -118,7 +130,7 @@ class GMVOutputMapper:
                     result[output] = iso_date(data.get(internal))
             if data.get(internal) is not None and result[output] is None:
                 suppressed.append({'field': internal, 'code': 'EXPORT_FIELD_SUPPRESSED'})
-        if result['nik'] is not None and not re.fullmatch(r'[0-9]{16}', result['nik']):
+        if result['nik'] is not None and not valid_identifier(result['nik'], document_type):
             result['nik'] = None;suppressed.append({'field': 'nik', 'code': 'EXPORT_FIELD_SUPPRESSED'})
         if result['no_sim'] is not None and not valid_sim_number(result['no_sim']):
             result['no_sim'] = None;suppressed.append({'field': 'no_sim', 'code': 'EXPORT_FIELD_SUPPRESSED'})
@@ -153,6 +165,7 @@ class GMVOutputMapper:
         priority_fields.update(payload.get('validation_policy', {}).get('priority_fields', []))
         if result['document_type'] == 'SIM':
             priority_fields.discard('nik')
+        priority_fields = set(document_priority_fields(tuple(priority_fields), document_type))
         suppressed = [issue for issue in suppressed if issue['field'] in priority_fields]
         if result['document_type'] == 'SIM' and result['no_sim'] is None:
             suppressed.append({'field': 'no_sim', 'code': 'MISSING_PRIORITY_FIELD'})
@@ -160,6 +173,8 @@ class GMVOutputMapper:
             result['status'] = 'NEEDS_REVIEW'
         elif raw_status == 'READY':
             result['status'] = 'READY'
+        result['type'] = ('BUSINESS' if re.match(r'^(?:PT|CV)(?=$|[\s.])', result['name'] or '', re.I)
+                          else 'INDIVIDUAL')
         return result, suppressed
 
 
@@ -174,7 +189,7 @@ def map_batch_result(result) -> tuple[dict, list[dict]]:
         row['status'] = 'UNSUPPORTED';error = 'UNSUPPORTED_DOCUMENT'
     elif result.job_status == 'FAILED' or result.validation_status == 'FAILED':
         row['status'] = 'FAILED';error = result.error_code or 'OCR_ERROR'
-    elif payload.get('document_type') not in {'ktp', 'sim'}:
+    elif payload.get('document_type') not in DOCUMENT_LABELS:
         row['status'] = 'FAILED';error = 'DOCUMENT_TYPE_UNKNOWN'
     else:
         row['status'] = 'NEEDS_REVIEW' if result.validation_status != 'READY' or issues else 'READY'
@@ -193,11 +208,13 @@ def validate_record(record: dict) -> None:
             raise ValueError('INVALID_EXPORT_SCHEMA')
     source = record['source_file']
     if not source or Path(source).name != source:raise ValueError('INVALID_EXPORT_SCHEMA')
-    if record['document_type'] not in {None, 'KTP', 'SIM'}:raise ValueError('INVALID_EXPORT_SCHEMA')
+    if record['document_type'] not in {None, *DOCUMENT_LABELS.values()}:raise ValueError('INVALID_EXPORT_SCHEMA')
     if record['status'] not in {None, 'READY', 'NEEDS_REVIEW'}:raise ValueError('INVALID_EXPORT_SCHEMA')
+    if record['type'] not in {'BUSINESS', 'INDIVIDUAL'}:raise ValueError('INVALID_EXPORT_SCHEMA')
     if record['phone_number'] is not None and not re.fullmatch(r'(?:08[0-9]{7,11}|\+?628[0-9]{7,11})', record['phone_number']):
         raise ValueError('INVALID_EXPORT_SCHEMA')
-    if record['nik'] is not None and not re.fullmatch(r'[0-9]{16}',record['nik']):raise ValueError('INVALID_EXPORT_SCHEMA')
+    document_type = next((kind for kind, label in DOCUMENT_LABELS.items() if label == record['document_type']), 'ktp')
+    if record['nik'] is not None and not valid_identifier(record['nik'], document_type):raise ValueError('INVALID_EXPORT_SCHEMA')
     for key in ('birthdate','valid_until','issued_at'):
         if record[key] is not None and (iso_date(record[key]) != record[key]):raise ValueError('INVALID_EXPORT_SCHEMA')
     if record['gender'] not in {None,'MALE','FEMALE'}:raise ValueError('INVALID_EXPORT_SCHEMA')

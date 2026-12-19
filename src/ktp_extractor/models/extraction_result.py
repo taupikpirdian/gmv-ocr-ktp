@@ -5,12 +5,14 @@ import math
 from datetime import date
 from copy import deepcopy
 from .ktp_data import KTPData, DEFAULT_FIELDS, ALL_FIELDS
+from .document_types import DOCUMENT_LABELS
 
 WARNING_CODES = frozenset({
     "FIELD_NOT_FOUND", "INVALID_NIK_FORMAT", "AMBIGUOUS_NIK", "INVALID_DATE_FORMAT",
     "AMBIGUOUS_DATE", "AMBIGUOUS_LABEL", "MULTIPLE_FIELD_CANDIDATES", "LOW_OCR_CONFIDENCE",
     "BOUNDING_BOX_UNAVAILABLE", "DOCUMENT_TYPE_UNKNOWN", "UNSUPPORTED_DOCUMENT",
     "EMPTY_OCR_RESULT", "IMAGE_READ_ERROR", "OCR_ERROR", "PARSER_ERROR",
+    "MULTIPLE_KTP_SELECTED",
 })
 
 
@@ -97,7 +99,7 @@ class ExtractionResult:
         status = payload.get("status", payload.get("extraction_status", "failed"))
         document_type = payload.get("document_type", "unknown")
         ocr_status = payload.get("ocr_status", "unknown")
-        if status not in {"extracted", "partial", "needs_review", "unsupported_document", "failed"} or document_type not in {"ktp", "sim", "non_ktp", "unknown"} or ocr_status not in {"success", "failed", "unknown"}:
+        if status not in {"extracted", "partial", "needs_review", "unsupported_document", "failed"} or document_type not in {*DOCUMENT_LABELS, "non_ktp", "unknown"} or ocr_status not in {"success", "failed", "unknown"}:
             raise ValueError("invalid_extraction_status")
         warnings = []
         for warning in payload.get("warnings", []):

@@ -4,6 +4,10 @@ Aplikasi Python untuk membaca gambar KTP dari folder secara lokal pada macOS App
 
 Mendukung JPG/JPEG/PNG, subfolder, nama file dengan spasi/Unicode, dan worker paralel dengan antrean terbatas. Gambar asli tidak diubah. Tidak menggunakan PaddleOCR, external OCR API, database, dashboard, atau server. Ekstraksi berjalan offline setelah instalasi dependency dan aset Apple Vision tersedia pada perangkat.
 
+KITAS/e-KITAS juga didukung, dengan `document_type` ekspor `KITAS`. Label `NIORA` atau `No. NIORA` pada KITAS maupun e-KITAP dibaca sebagai nomor identitas dan disimpan utuh pada kolom NIK (contoh `JBHAB42986`). Label dan nilai boleh berada pada baris terpisah. Nomor paspor yang tercetak sebagai referensi pada izin tinggal tidak menggantikan NIORA. Jenis KITAS/e-KITAP ditentukan dari judul dokumen; NIORA saja tidak dipakai untuk menebak jenis izin. Konflik beberapa nilai NIORA tetap membutuhkan review.
+
+KARTU NAMA diterima tanpa nomor identitas: `document_type` ekspor `KARTU NAMA`, kolom NIK/No. SIM kosong (`null`), dan nama yang terbaca tanpa konflik cukup untuk READY pada kebijakan default. Nomor telepon tidak dipakai sebagai NIK. Pengenalan memakai judul KARTU NAMA/BUSINESS CARD/NAME CARD, atau label nama disertai email dan telepon pada kartu tanpa judul. Nama hilang/ambigu tetap NEEDS_REVIEW. Aturan nomor wajib untuk KTP, SIM, dan dokumen bernomor lainnya tetap berlaku.
+
 ## 1. Persiapan dan instalasi
 
 Diperlukan macOS Apple Silicon, Python **3.11 ARM64 native**, dan ruang disk lokal untuk input/output. Jalankan terminal native, bukan Rosetta. Siapkan Python 3.11 ARM64 terlebih dahulu bila belum tersedia.
@@ -116,7 +120,7 @@ output/run_YYYYMMDD_HHMM_namafolder/
   ready_result.xlsx        # hasil READY
   review_result.xlsx       # hasil NEEDS_REVIEW
   failed_result.xlsx       # hasil FAILED, UNSUPPORTED, dan CANCELLED
-  failed.json              # JSON Array source_file + phone_number + status + error_code
+  failed.json              # JSON Array source_file + phone_number + status + error_code + type
   failure-images/          # salinan FAILED/UNSUPPORTED, batch-001/ dst. maksimal 20 gambar
   failure_images.csv       # status kompresi dan ukuran awal/akhir gambar gagal
   review-images/           # salinan NEEDS_REVIEW, batch-001/ dst. maksimal 20 gambar
@@ -137,13 +141,19 @@ output/run_YYYYMMDD_HHMM_namafolder/
 `results.json` berisi object dengan urutan key tetap:
 
 ```text
-source_file, phone_number, document_type, status, nik, name, birthplace, birthdate, gender, blood_type,
+source_file, phone_number, document_type, status, nik, no_sim, name, birthplace, birthdate, gender, blood_type,
 address, rt, rw, village, district, city, province, religion,
 marital_status, occupation, citizenship, citizenship_source, nationality_code,
-valid_until, is_lifetime, issued_in, issued_at
+valid_until, is_lifetime, issued_in, issued_at, type
 ```
 
-Semua object memiliki 27 key. Field tidak ditemukan/nonaktif/ambigu memakai null, dengan pengecualian fallback kewarganegaraan berikut. Status ekspor adalah READY atau NEEDS_REVIEW; rincian confidence/warning ada pada technical result. `source_file` mempertahankan basename asli, termasuk Unicode dan spasi. File bernama sama di subfolder berbeda tetap menghasilkan dua record; `manifest.csv` menyimpan relative path dan document ID untuk membedakannya. Manifest/failed/source_file dapat mengandung informasi sensitif dari filename, sehingga seluruh output harus dilindungi.
+Semua object hasil memiliki 29 key. Field tidak ditemukan/nonaktif/ambigu memakai null, dengan pengecualian fallback kewarganegaraan dan klasifikasi tipe berikut. Status ekspor adalah READY atau NEEDS_REVIEW; rincian confidence/warning ada pada technical result. `source_file` mempertahankan basename asli, termasuk Unicode dan spasi. File bernama sama di subfolder berbeda tetap menghasilkan dua record; `manifest.csv` menyimpan relative path dan document ID untuk membedakannya. Manifest/failed/source_file dapat mengandung informasi sensitif dari filename, sehingga seluruh output harus dilindungi.
+
+Kolom terakhir Excel adalah **Tipe** (AG): nama yang diawali token `PT` atau `CV` menjadi `BUSINESS`, selainnya `INDIVIDUAL`. Pencocokan tidak membedakan huruf besar/kecil, mengabaikan spasi awal, dan menerima titik setelah prefix (`PT.`, `CV.`, termasuk `PT.CONTOH`). Prefix harus berupa token, sehingga `PTON` atau `CVANDRA` tetap INDIVIDUAL. Nama yang tidak tersedia memakai default INDIVIDUAL. Klasifikasi memakai nama hasil ekspor, berlaku untuk semua jenis dokumen dan semua workbook status. JSON memakai key terakhir `type`, termasuk failed.json. Tidak menambah OCR atau mengubah status validasi. Ekspor ulang Excel dari run lama menghitung Tipe dari technical result; JSON lama tidak diubah otomatis.
+
+Jika satu gambar berisi dua KTP yang dapat dipisahkan secara spasial, parser mengambil satu identitas utuh dengan field prioritas paling valid dan confidence OCR terbaik. Field tidak dicampur antar-KTP. Pemilihan dicatat sebagai `MULTIPLE_KTP_SELECTED` pada technical result; status tetap mengikuti validasi kartu terpilih. Jika area kartu tidak bisa dipisahkan, konflik tetap masuk NEEDS_REVIEW. Hasil lama perlu diproses ulang untuk menerapkan pembacaan ini.
+
+e-KITAP, PASPOR/PASSPORT, dan NPWP juga diterima sebagai jenis identitas yang didukung. Nomor dokumen disimpan sebagai string pada kolom `nik` di JSON dan kolom NIK di Excel; huruf, nol di depan, titik, garis miring, dan tanda hubung yang terbaca dipertahankan. `document_type` masing-masing `e-KITAP`, `PASPOR`, atau `NPWP`. Aturan NIK 16 digit tetap berlaku untuk KTP; nomor dokumen lain memakai pemeriksaan sintaks sesuai jenisnya. Nomor dan nama harus terbaca tanpa konflik untuk READY. Jika nomor/nama hilang atau ambigu, dokumen tetap diekspor sebagai NEEDS_REVIEW, bukan UNSUPPORTED. Identifikasi nomor mengandalkan label nomor dokumen yang terbaca; parser belum mengekstrak nomor dari MRZ paspor. Kewarganegaraan dan masa berlaku dokumen lain tidak diisi memakai default KTP/SIM.
 
 Sesuai permintaan pengguna, kewarganegaraan yang kosong/tidak terbaca pada KTP/SIM yang berhasil dibaca memakai fallback WNI, dengan `nationality_code=ID` dan `citizenship_source=USER_DEFAULT`. Nilai yang benar-benar terbaca memakai `citizenship_source=OCR`. Nilai atau kandidat WNA yang terbaca tetap dipertahankan; konflik WNI/WNA tetap perlu review. Field yang dinonaktifkan, dokumen gagal, dan tipe dokumen yang tidak dikenali tidak diberi fallback. Fallback menyelesaikan alasan review dari kewarganegaraan opsional saja; masalah NIK/nama/field lain dan aturan field prioritas eksplisit tetap berlaku.
 

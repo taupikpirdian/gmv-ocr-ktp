@@ -90,7 +90,7 @@ class JSONExportWriter(BatchResultWriter):
             self.counts['cancelled'] += 1
         elif status in {'FAILED', 'UNSUPPORTED'}:
             output_file = 'failed.json';index = self.failed.count
-            self.failed.append({key:mapped[key] for key in ('source_file','phone_number','status','error_code')})
+            self.failed.append({key:mapped[key] for key in ('source_file','phone_number','status','error_code','type')})
             self.counts[status.lower()] += 1
         else:
             output_file = 'results.json';index = self.results.count

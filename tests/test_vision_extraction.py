@@ -47,3 +47,59 @@ def test_native_validation_after_single_extraction():
     assert result.field_results["nik"].status=="valid"
     assert result.human_verification_status=="unreviewed"
     assert result.timing["validation_ms"]>=0
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize('title,label,number,kind', [
+    ('e-KITAP', 'No. KITAP', 'JBHAB42986', 'e_kitap'),
+    ('PASSPORT', 'Passport No.', 'E94738954', 'paspor'),
+    ('KITAS', 'NIORA', 'JBHAB42986', 'kitas'),
+    ('NPWP', 'NPWP', '66.105.600.2-443.000', 'npwp'),
+    ('PASPOR', 'NO.PASSPOR/PASSPORT NO', 'B 0445355', 'paspor'),
+])
+def test_native_alphanumeric_identity_number(tmp_path, title, label, number, kind):
+    if os.environ.get('RUN_OCR_INTEGRATION') != '1':
+        pytest.skip('explicit native integration opt-in')
+    from PIL import Image, ImageDraw, ImageFont
+    from ktp_extractor.exporters.mapper import GMVOutputMapper
+
+    image = Image.new('RGB', (1400, 500), 'white')
+    draw = ImageDraw.Draw(image)
+    font = ImageFont.truetype('/System/Library/Fonts/Helvetica.ttc', 40)
+    for index, text in enumerate((title, f'{label}: {number}',
+                                  'Nama: NAMA FIKTIF', 'Alamat: JL. FIKTIF NO. 1')):
+        draw.text((50, 40 + index * 100), text, fill='black', font=font)
+    path = tmp_path / 'synthetic_identity.png'
+    image.save(path)
+    result = ExtractionPipeline().extract_validated(path)
+    assert result.extraction.ocr_status == 'success'
+    assert result.extraction.document_type == kind
+    assert result.extraction.data.nik == number
+    assert result.validation_status == 'READY'
+    row, _ = GMVOutputMapper().map(result.to_dict(), path.name)
+    assert row['nik'] == number
+
+
+@pytest.mark.integration
+def test_native_business_card_without_number(tmp_path):
+    if os.environ.get('RUN_OCR_INTEGRATION') != '1':
+        pytest.skip('explicit native integration opt-in')
+    from PIL import Image, ImageDraw, ImageFont
+    from ktp_extractor.exporters.mapper import GMVOutputMapper
+
+    image = Image.new('RGB', (1000, 400), 'white')
+    draw = ImageDraw.Draw(image)
+    font = ImageFont.truetype('/System/Library/Fonts/Helvetica.ttc', 40)
+    for index, text in enumerate(('KARTU NAMA', 'Nama: BUDI CONTOH', 'Pekerjaan: DIREKTUR')):
+        draw.text((50, 40 + index * 100), text, fill='black', font=font)
+    path = tmp_path / 'synthetic_business_card.png'
+    image.save(path)
+    result = ExtractionPipeline().extract_validated(path)
+    assert result.extraction.document_type == 'kartu_nama'
+    assert result.extraction.data.nama_lengkap == 'BUDI CONTOH'
+    assert result.extraction.data.nik is None
+    assert result.validation_status == 'READY'
+    row, _ = GMVOutputMapper().map(result.to_dict(), path.name)
+    assert row['document_type'] == 'KARTU NAMA'
+    assert row['status'] == 'READY'
+    assert row['nik'] is None
